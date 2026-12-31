@@ -1,2 +1,6 @@
-lpf2hbp binary linguist-vendored linguist-generated
-*.of linguist-vendored linguist-generated
+# GitHub Linguist Overrides
+lpf2hbp linguist-vendored
+lpf2hbp linguist-generated
+lpf2hbp linguist-documentation
+*.of linguist-vendored
+*.of linguist-generated
