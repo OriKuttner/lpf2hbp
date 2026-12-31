@@ -1,1 +1,3 @@
 *.of -linguist-detectable
+lpf2hbp -linguist-detectable
+lpf2hbp linguist-generated=true
