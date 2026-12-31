@@ -2,6 +2,8 @@
 # Converts W3C LPF Audiobooks (.lpf / ZIP) to compressed HBP (.hbp) format with Opus audio in MP4 container
 
 include "stdlib/system.of"
+include "stdlib/zip.of"
+include "stdlib/datetime.of"
 
 define task print_usage() {
     print("Usage: lpf2hbp <input.lpf> [output.hbp] [--bitrate 8k|16k]")
@@ -17,43 +19,86 @@ define task is_obj(val) {
     return describe(val) == "object"
 }
 
-define task is_str(val) {
-    return describe(val) == "string"
+# OmniFlux standard datetime formatting from stdlib/datetime.of
+define task get_iso_timestamp() {
+    return datetime_format(time(), "YYYY-MM-DDTHH:mm:ssZ")
 }
 
-define task ends_with(str, suffix) {
-    if (str == null || suffix == null) {
-        return false
-    }
-    var l_str = len(str)
-    var l_suf = len(suffix)
-    if (l_suf > l_str) {
-        return false
-    }
-    return strsub(str, l_str - l_suf, l_suf) == suffix
+define task get_parent_dir(p) {
+    return pathdirname(p)
 }
 
-define task contains(str, search) {
-    if (str == null || search == null) {
-        return false
+define task get_temp_base_dir() {
+    var t = getenv("TEMP")
+    if (t == null || t == "") {
+        t = getenv("TMP")
     }
-    return strindexof(str, search) >= 0
+    if (t == null || t == "") {
+        t = "/tmp"
+    }
+    return t + "/lpf2hbp_" + time()
 }
 
-define task clean_string(str) {
-    if (str == null) {
-        return ""
+define task make_dir_p(dir_path) {
+    return dircreate(dir_path)
+}
+
+define task remove_dir_all(dir_path) {
+    if (!fileexists(dir_path)) {
+        return true
     }
-    var res = "" + str
-    res = strreplace(res, "\r", "")
-    return strtrim(res)
+    var is_win = getenv("OS") != null && contains(getenv("OS"), "Windows")
+    if (is_win) {
+        system("rmdir /s /q \"" + dir_path + "\"")
+    } else {
+        system("rm -rf \"" + dir_path + "\"")
+    }
+    return true
+}
+
+define task copy_file_safe(src, dest) {
+    return filecopy(src, dest)
+}
+
+define task is_windows_os() {
+    var os_env = getenv("OS")
+    if (os_env != null && contains(os_env, "Windows")) {
+        return true
+    }
+    return false
+}
+
+define task extract_lpf_archive(archive_path, dest_dir) {
+    var z = open_zip(archive_path)
+    if (z != null) {
+        var res = zip_extract(z, dest_dir)
+        close_zip(z)
+        if (res) {
+            return true
+        }
+    }
+    # Fallback to system tools if needed
+    if (is_windows_os()) {
+        system("tar -xf \"" + archive_path + "\" -C \"" + dest_dir + "\"")
+    } else {
+        system("unzip -q -o \"" + archive_path + "\" -d \"" + dest_dir + "\"")
+    }
+    return true
+}
+
+define task pack_hbp_archive(hbp_dir, abs_output) {
+    if (is_windows_os()) {
+        system("tar -a -c -f \"" + abs_output + "\" -C \"" + hbp_dir + "\" mimetype META-INF OPF")
+    } else {
+        system("cd \"" + hbp_dir + "\" && zip -0 -X \"" + abs_output + "\" mimetype && zip -r -9 \"" + abs_output + "\" META-INF OPF")
+    }
 }
 
 define task escape_xml(str) {
     if (str == null) {
         return ""
     }
-    var res = "" + str
+    var res = str
     res = strreplace(res, "&", "&amp;")
     res = strreplace(res, "<", "&lt;")
     res = strreplace(res, ">", "&gt;")
@@ -62,7 +107,7 @@ define task escape_xml(str) {
     return res
 }
 
-define task is_rtl_lang(lang) {
+define task is_hebrew_or_rtl(lang) {
     if (lang == null) {
         return false
     }
@@ -73,95 +118,16 @@ define task is_rtl_lang(lang) {
     return false
 }
 
-define task get_utc_iso_timestamp() {
-    @{
-        return new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
-    @}
-}
-
-define task resolve_abs_path(p) {
-    @{
-        const path = require("path");
-        return path.resolve(String(p));
-    @}
-}
-
-define task get_parent_dir(p) {
-    @{
-        const path = require("path");
-        return path.dirname(String(p));
-    @}
-}
-
-define task get_temp_base_dir() {
-    @{
-        const os = require("os");
-        const path = require("path");
-        return path.join(os.tmpdir(), "lpf2hbp_" + Date.now());
-    @}
-}
-
-define task make_dir_p(dir_path) {
-    @{
-        const fs = require("fs");
-        fs.mkdirSync(String(dir_path), { recursive: true });
-        return true;
-    @}
-}
-
-define task remove_dir_all(dir_path) {
-    @{
-        const fs = require("fs");
-        const p = String(dir_path);
-        if (fs.existsSync(p)) {
-            fs.rmSync(p, { recursive: true, force: true });
-        }
-        return true;
-    @}
-}
-
-define task copy_file_safe(src, dest) {
-    @{
-        const fs = require("fs");
-        fs.copyFileSync(String(src), String(dest));
-        return true;
-    @}
-}
-
-define task is_windows_os() {
-    @{
-        return process.platform === "win32";
-    @}
-}
-
-define task extract_lpf_archive(archive_path, dest_dir) {
-    if (is_windows_os()) {
-        system("tar -xf \"" + archive_path + "\" -C \"" + dest_dir + "\"")
-    } else {
-        system("unzip -q -o \"" + archive_path + "\" -d \"" + dest_dir + "\"")
+define task ends_with(str, suffix) {
+    if (str == null || suffix == null) {
+        return false
     }
-}
-
-define task pack_hbp_archive(hbp_dir, abs_output) {
-    if (is_windows_os()) {
-        var has_zip = false
-        @{
-            const { execSync } = require("child_process");
-            try {
-                execSync("where zip", { stdio: "ignore" });
-                has_zip = true;
-            } catch (e) {
-                has_zip = false;
-            }
-        @}
-        if (has_zip) {
-            system("cd /d \"" + hbp_dir + "\" && zip -0 -X \"" + abs_output + "\" mimetype && zip -r -9 \"" + abs_output + "\" META-INF OPF")
-        } else {
-            system("tar -a -c -f \"" + abs_output + "\" -C \"" + hbp_dir + "\" mimetype META-INF OPF")
-        }
-    } else {
-        system("cd \"" + hbp_dir + "\" && zip -0 -X \"" + abs_output + "\" mimetype && zip -r -9 \"" + abs_output + "\" META-INF OPF")
+    var str_len = len(str)
+    var suf_len = len(suffix)
+    if (suf_len > str_len) {
+        return false
     }
+    return strsub(str, str_len - suf_len, suf_len) == suffix
 }
 
 define task run_conversion() {
@@ -183,8 +149,8 @@ define task run_conversion() {
             return 0
         }
         if (arg == "--bitrate" && i + 1 < len(cli_args)) {
+            bitrate = cli_args[i + 1]
             i = i + 1
-            bitrate = cli_args[i]
         } else if (input_lpf == "") {
             input_lpf = arg
         } else if (output_hbp == "") {
@@ -193,383 +159,336 @@ define task run_conversion() {
     }
 
     if (input_lpf == "") {
-        print("[ERROR] No input .lpf file specified.")
+        print("Error: No input file specified.")
         print_usage()
         return 1
     }
 
-    if (!file_exists(input_lpf)) {
-        print("[ERROR] Input file does not exist: " + input_lpf)
+    if (!fileexists(input_lpf)) {
+        print("Error: Input file does not exist: " + input_lpf)
         return 1
     }
 
-    # If output_hbp not provided, derive it from input_lpf
     if (output_hbp == "") {
-        if (ends_with(input_lpf, ".lpf")) {
-            output_hbp = strsub(input_lpf, 0, len(input_lpf) - 4) + ".hbp"
-        } else if (ends_with(input_lpf, ".zip")) {
+        if (ends_with(strlower(input_lpf), ".lpf")) {
             output_hbp = strsub(input_lpf, 0, len(input_lpf) - 4) + ".hbp"
         } else {
             output_hbp = input_lpf + ".hbp"
         }
     }
 
-    print("==================================================")
-    print("Starting LPF to HBP conversion:")
-    print("Input file:         " + input_lpf)
-    print("Output file:        " + output_hbp)
-    print("Opus audio bitrate: " + bitrate)
-    print("==================================================")
-
-    # 1. Create temporary working directory
     var temp_base = get_temp_base_dir()
-    var extract_dir = temp_base + "/extracted"
-    var hbp_dir = temp_base + "/hbp"
+    var temp_lpf = temp_base + "/extracted_lpf"
+    var temp_hbp = temp_base + "/hbp_build"
 
-    make_dir_p(extract_dir)
-    make_dir_p(hbp_dir + "/META-INF")
-    make_dir_p(hbp_dir + "/OPF")
+    make_dir_p(temp_lpf)
+    make_dir_p(temp_hbp + "/META-INF")
+    make_dir_p(temp_hbp + "/OPF")
+    make_dir_p(temp_hbp + "/OPF/audio")
 
-    # 2. Extract LPF archive
-    print("-> Extracting LPF archive...")
-    extract_lpf_archive(input_lpf, extract_dir)
+    print("Extracting LPF package...")
+    extract_lpf_archive(input_lpf, temp_lpf)
 
-    # 3. Locate publication.json or manifest.json
-    var manifest_path = ""
-    if (file_exists(extract_dir + "/publication.json")) {
-        manifest_path = extract_dir + "/publication.json"
-    } else if (file_exists(extract_dir + "/manifest.json")) {
-        manifest_path = extract_dir + "/manifest.json"
-    } else if (file_exists(extract_dir + "/index.json")) {
-        manifest_path = extract_dir + "/index.json"
+    var manifest_path = temp_lpf + "/publication.json"
+    if (!fileexists(manifest_path)) {
+        manifest_path = temp_lpf + "/index.json"
     }
 
-    if (manifest_path == "") {
-        print("[ERROR] No publication.json or manifest.json found in the LPF archive!")
+    if (!fileexists(manifest_path)) {
+        print("Error: publication.json (or index.json) not found in LPF archive.")
         remove_dir_all(temp_base)
         return 1
     }
 
-    var manifest_str = fileread(manifest_path)
-    if (manifest_str == "") {
-        print("[ERROR] Manifest file is empty!")
-        remove_dir_all(temp_base)
-        return 1
-    }
-
-    var manifest = jsonparse(manifest_str)
+    var manifest_raw = fileread(manifest_path)
+    var manifest = jsondecode(manifest_raw)
     if (manifest == null) {
-        print("[ERROR] Failed to parse manifest JSON.")
+        print("Error: Failed to parse JSON manifest.")
         remove_dir_all(temp_base)
         return 1
     }
 
-    # 4. Extract metadata
-    # Title (name)
-    var title = "Untitled Audiobook"
-    if (manifest["name"] != null && manifest["name"] != "") {
-        title = clean_string(manifest["name"])
-    } else if (manifest["title"] != null && manifest["title"] != "") {
-        title = clean_string(manifest["title"])
-    }
-
-    # Author (creator / author / readBy)
-    var creator = ""
-    if (manifest["author"] != null) {
-        if (is_arr(manifest["author"])) {
-            var authors = manifest["author"]
-            var a_list = []
-            for (var a of authors) {
-                if (is_obj(a) && a["name"] != null) {
-                    arraypush(a_list, clean_string(a["name"]))
-                } else if (is_str(a)) {
-                    arraypush(a_list, clean_string(a))
-                }
-            }
-            creator = arrayjoin(a_list, ", ")
-        } else if (is_obj(manifest["author"]) && manifest["author"]["name"] != null) {
-            creator = clean_string(manifest["author"]["name"])
-        } else if (is_str(manifest["author"])) {
-            creator = clean_string(manifest["author"])
-        }
-    }
-    if (creator == "" && manifest["readBy"] != null) {
-        if (is_obj(manifest["readBy"]) && manifest["readBy"]["name"] != null) {
-            creator = clean_string(manifest["readBy"]["name"])
-        } else if (is_str(manifest["readBy"])) {
-            creator = clean_string(manifest["readBy"])
-        }
-    }
-
-    # Language
+    var metadata = manifest.metadata
+    var title = "Audiobook"
+    var author = "Unknown"
     var language = "en"
-    if (manifest["inLanguage"] != null && manifest["inLanguage"] != "") {
-        language = clean_string(manifest["inLanguage"])
-    }
-
-    # Description (root-level description in publication.json)
+    var identifier = "urn:uuid:hbp-" + time()
     var description = ""
-    if (manifest["description"] != null && manifest["description"] != "") {
-        description = clean_string(manifest["description"])
-    }
 
-    # Identifier / ID
-    var book_id = ""
-    if (manifest["id"] != null && manifest["id"] != "") {
-        book_id = clean_string(manifest["id"])
-    } else if (manifest["identifier"] != null && manifest["identifier"] != "") {
-        book_id = clean_string(manifest["identifier"])
-    } else {
-        book_id = "urn:uuid:hbp-" + curr_time
-    }
-
-    print("-> Extracted metadata:")
-    print("   Title:           " + title)
-    print("   Author/Narrator: " + creator)
-    print("   Language:        " + language)
-    print("   Identifier:      " + book_id)
-    if (description != "") {
-        var desc_preview = description
-        if (len(desc_preview) > 80) {
-            desc_preview = strsub(desc_preview, 0, 80) + "..."
-        }
-        print("   Description:     " + desc_preview)
-    }
-
-    # 5. Extract cover image (if present in resources or links)
-    var cover_file = ""
-    var cover_dest_filename = ""
-    var cover_mime = ""
-    if (manifest["resources"] != null && is_arr(manifest["resources"])) {
-        for (var res of manifest["resources"]) {
-            var rel = "" + res["rel"]
-            var url = "" + res["url"]
-            if (url == "") {
-                url = "" + res["href"]
+    if (metadata != null) {
+        if (metadata.title != null) {
+            if (is_arr(metadata.title)) {
+                title = metadata.title[0]
+            } else if (is_obj(metadata.title)) {
+                title = metadata.title.name
+                if (title == null) {
+                    title = "Audiobook"
+                }
+            } else {
+                title = "" + metadata.title
             }
-            if (rel == "cover" || contains(url, "cover")) {
-                if (file_exists(extract_dir + "/" + url)) {
-                    cover_file = url
-                    cover_mime = "" + res["encodingFormat"]
-                    if (cover_mime == "" || cover_mime == "null") {
-                        cover_mime = "" + res["type"]
-                    }
-                    break
+        }
+        if (metadata.author != null) {
+            if (is_arr(metadata.author)) {
+                author = metadata.author[0]
+            } else if (is_obj(metadata.author)) {
+                author = metadata.author.name
+                if (author == null) {
+                    author = "Unknown"
+                }
+            } else {
+                author = "" + metadata.author
+            }
+        } else if (metadata.creator != null) {
+            if (is_arr(metadata.creator)) {
+                author = metadata.creator[0]
+            } else if (is_obj(metadata.creator)) {
+                author = metadata.creator.name
+                if (author == null) {
+                    author = "Unknown"
+                }
+            } else {
+                author = "" + metadata.creator
+            }
+        }
+        if (metadata.language != null) {
+            if (is_arr(metadata.language)) {
+                language = metadata.language[0]
+            } else {
+                language = "" + metadata.language
+            }
+        }
+        if (metadata.identifier != null) {
+            identifier = "" + metadata.identifier
+        } else if (metadata.id != null) {
+            identifier = "" + metadata.id
+        }
+        if (metadata.description != null) {
+            description = "" + metadata.description
+        }
+    }
+
+    var cover_file_lpf = ""
+    var cover_ext = ""
+    var cover_media_type = ""
+    var resources = manifest.resources
+    if (resources != null && is_arr(resources)) {
+        for (r of resources) {
+            var rel = r.rel
+            if (rel == "cover" || (is_arr(rel) && contains(rel, "cover"))) {
+                cover_file_lpf = r.url
+                if (cover_file_lpf == null) {
+                    cover_file_lpf = r.href
                 }
             }
         }
     }
 
-    # Fallback search for cover image if not explicitly in resources
-    if (cover_file == "") {
-        if (file_exists(extract_dir + "/cover.jpg")) {
-            cover_file = "cover.jpg"
-            cover_mime = "image/jpeg"
-        } else if (file_exists(extract_dir + "/cover.png")) {
-            cover_file = "cover.png"
-            cover_mime = "image/png"
+    if (cover_file_lpf == "" && manifest.links != null && is_arr(manifest.links)) {
+        for (l of manifest.links) {
+            var rel = l.rel
+            if (rel == "cover" || (is_arr(rel) && contains(rel, "cover"))) {
+                cover_file_lpf = l.url
+                if (cover_file_lpf == null) {
+                    cover_file_lpf = l.href
+                }
+            }
         }
     }
 
-    if (cover_file != "") {
-        var ext = "jpg"
-        if (ends_with(cover_file, ".png")) {
-            ext = "png"
-            if (cover_mime == "") { cover_mime = "image/png" }
-        } else if (cover_mime == "") {
-            cover_mime = "image/jpeg"
-        }
-        cover_dest_filename = "cover." + ext
-        copy_file_safe(extract_dir + "/" + cover_file, hbp_dir + "/OPF/" + cover_dest_filename)
-        print("-> Found and copied cover image: " + cover_dest_filename)
+    var reading_order = manifest.readingOrder
+    if (reading_order == null) {
+        reading_order = manifest.spine
     }
-
-    # 6. Reading Order (Audio files list)
-    var reading_order = []
-    if (manifest["readingOrder"] != null && is_arr(manifest["readingOrder"])) {
-        reading_order = manifest["readingOrder"]
-    } else if (manifest["spine"] != null && is_arr(manifest["spine"])) {
-        reading_order = manifest["spine"]
-    }
-
-    if (len(reading_order) == 0) {
-        print("[ERROR] readingOrder list in manifest is empty!")
+    if (reading_order == null || !is_arr(reading_order) || len(reading_order) == 0) {
+        print("Error: No readingOrder / audio items found in manifest.")
         remove_dir_all(temp_base)
         return 1
     }
 
-    print("-> Found " + len(reading_order) + " audio track(s) in readingOrder for conversion and compression")
+    print("Title: " + title)
+    print("Author: " + author)
+    print("Language: " + language)
+    print("Found " + len(reading_order) + " audio track(s).")
 
-    # 7. Convert each audio track to Opus in MP4 container
-    var items_manifest = []
-    var toc_items = []
+    # 1. mimetype (MUST be first, uncompressed)
+    filewrite(temp_hbp + "/mimetype", "application/hbp+zip")
+
+    # 2. META-INF/container.xml
+    var container_xml = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+    container_xml = container_xml + "<container version=\"1.0\" xmlns=\"urn:oasis:names:tc:opendocument:xmlns:container\">\n"
+    container_xml = container_xml + "  <rootfiles>\n"
+    container_xml = container_xml + "    <rootfile full-path=\"OPF/content.opf\" media-type=\"application/oebps-package+xml\"/>\n"
+    container_xml = container_xml + "  </rootfiles>\n"
+    container_xml = container_xml + "</container>\n"
+    filewrite(temp_hbp + "/META-INF/container.xml", container_xml)
+
+    # 3. Copy Cover Image if exists
+    var has_cover = false
+    if (cover_file_lpf != "") {
+        var src_cover = temp_lpf + "/" + cover_file_lpf
+        if (fileexists(src_cover)) {
+            var lcover = strlower(cover_file_lpf)
+            if (ends_with(lcover, ".jpg") || ends_with(lcover, ".jpeg")) {
+                cover_ext = "jpg"
+                cover_media_type = "image/jpeg"
+            } else if (ends_with(lcover, ".png")) {
+                cover_ext = "png"
+                cover_media_type = "image/png"
+            } else if (ends_with(lcover, ".webp")) {
+                cover_ext = "webp"
+                cover_media_type = "image/webp"
+            }
+            if (cover_ext != "") {
+                copy_file_safe(src_cover, temp_hbp + "/OPF/cover." + cover_ext)
+                has_cover = true
+                print("Cover image preserved: cover." + cover_ext)
+            }
+        }
+    }
+
+    # 4. Process Audio Tracks
+    var track_items = []
     var spine_items = []
-
+    var nav_points = []
     var track_idx = 1
-    for (var track of reading_order) {
-        var track_url = ""
-        var track_title = ""
 
-        if (is_obj(track)) {
-            track_url = "" + track["url"]
-            if (track_url == "" || track_url == "null") {
-                track_url = "" + track["href"]
-            }
-            if (track["title"] != null && track["title"] != "") {
-                track_title = clean_string(track["title"])
-            } else if (track["name"] != null && track["name"] != "") {
-                track_title = clean_string(track["name"])
-            }
-        } else if (is_str(track)) {
-            track_url = "" + track
+    for (item of reading_order) {
+        var src_rel = item.url
+        if (src_rel == null) {
+            src_rel = item.href
+        }
+        if (src_rel == null) {
+            continue
         }
 
-        if (track_title == "") {
+        var full_src = temp_lpf + "/" + src_rel
+        if (!fileexists(full_src)) {
+            print("Warning: Audio file not found: " + full_src)
+            continue
+        }
+
+        var track_title = item.title
+        if (track_title == null || track_title == "") {
             track_title = "Track " + track_idx
         }
 
-        var source_audio_path = extract_dir + "/" + track_url
-        if (!file_exists(source_audio_path)) {
-            print("[WARNING] Source audio file not found: " + source_audio_path)
+        var out_filename = "track_" + track_idx + ".mp4"
+        var out_filepath = temp_hbp + "/OPF/audio/" + out_filename
+
+        print("Converting track " + track_idx + ": " + track_title + " -> Opus 8k MP4...")
+
+        var ffmpeg_cmd = "ffmpeg -y -v error -i \"" + full_src + "\" -c:a libopus -b:a " + bitrate + " -ac 1 -vbr on -application voip -movflags +faststart -vn \"" + out_filepath + "\""
+        system(ffmpeg_cmd)
+
+        if (!fileexists(out_filepath)) {
+            print("Error: FFmpeg failed to convert: " + full_src)
+            remove_dir_all(temp_base)
+            return 1
         }
 
-        # Form target filename
-        var num_padded = "" + track_idx
-        if (track_idx < 10) {
-            num_padded = "00" + track_idx
-        } else if (track_idx < 100) {
-            num_padded = "0" + track_idx
-        }
-        var target_filename = "track_" + num_padded + ".mp4"
-        var target_dest_path = hbp_dir + "/OPF/" + target_filename
-
-        print("   [" + track_idx + "/" + len(reading_order) + "] Compressing: " + track_url + " -> " + target_filename + " (" + track_title + ")")
-
-        # ffmpeg conversion: Opus in MP4 container with faststart (Apple/Web/Android compatible)
-        var ffmpeg_cmd = "ffmpeg -y -v error -i '" + source_audio_path + "' -vn -c:a libopus -b:a " + bitrate + " -ac 1 -vbr on -application voip -movflags +faststart '" + target_dest_path + "'"
-        var conv_res = system(ffmpeg_cmd)
-        
-        var is_mp4 = ends_with(target_filename, ".mp4")
-        var media_type = "audio/mpeg"
-        if (is_mp4) {
-            media_type = "audio/mp4"
-        }
-
-        var item_id = "audio-" + num_padded
-        arraypush(items_manifest, "    <item id=\"" + item_id + "\" href=\"" + target_filename + "\" media-type=\"" + media_type + "\"/>")
-        arraypush(spine_items, "    <itemref idref=\"" + item_id + "\"/>")
-        arraypush(toc_items, "      <li><a href=\"" + target_filename + "\">" + escape_xml(track_title) + "</a></li>")
+        var track_id = "audio_" + track_idx
+        arraypush(track_items, { id: track_id, filename: out_filename, title: track_title })
+        arraypush(spine_items, track_id)
+        arraypush(nav_points, { idx: track_idx, title: track_title, src: "audio/" + out_filename })
 
         track_idx = track_idx + 1
     }
 
-    # 8. Create mimetype file (application/hbp+zip)
-    filewrite(hbp_dir + "/mimetype", "application/hbp+zip")
-
-    # 9. Create META-INF/container.xml
-    var container_xml = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n" +
-        "<container version=\"1.0\" xmlns=\"urn:oasis:names:tc:opendocument:xmlns:container\">\n" +
-        "    <rootfiles>\n" +
-        "        <rootfile full-path=\"OPF/content.opf\" media-type=\"application/oebps-package+xml\"/>\n" +
-        "    </rootfiles>\n" +
-        "</container>\n"
-    filewrite(hbp_dir + "/META-INF/container.xml", container_xml)
-
-    # 10. Create OPF/toc.xhtml
-    var dir_attr = "ltr"
-    if (is_rtl_lang(language)) {
-        dir_attr = "rtl"
+    # 5. Build OPF/content.opf
+    var is_rtl = is_hebrew_or_rtl(language)
+    var page_prog_dir = "ltr"
+    if (is_rtl) {
+        page_prog_dir = "rtl"
     }
 
-    var toc_title = "Table of Contents"
-    if (dir_attr == "rtl") {
-        toc_title = "תוכן עניינים"
+    var mod_date = get_iso_timestamp()
+
+    var opf = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+    opf = opf + "<package xmlns=\"http://www.idpf.org/2007/opf\" unique-identifier=\"BookId\" version=\"3.0\">\n"
+    opf = opf + "  <metadata xmlns:dc=\"http://purl.org/dc/elements/1.1/\" xmlns:dcterms=\"http://purl.org/dc/terms/\">\n"
+    opf = opf + "    <dc:identifier id=\"BookId\">" + escape_xml(identifier) + "</dc:identifier>\n"
+    opf = opf + "    <dc:title>" + escape_xml(title) + "</dc:title>\n"
+    opf = opf + "    <dc:creator>" + escape_xml(author) + "</dc:creator>\n"
+    opf = opf + "    <dc:language>" + escape_xml(language) + "</dc:language>\n"
+    opf = opf + "    <dc:format>audio</dc:format>\n"
+    if (description != "") {
+        opf = opf + "    <dc:description>" + escape_xml(description) + "</dc:description>\n"
+    }
+    opf = opf + "    <meta property=\"dcterms:modified\">" + mod_date + "</meta>\n"
+    if (has_cover) {
+        opf = opf + "    <meta name=\"cover\" content=\"cover-image\"/>\n"
+    }
+    opf = opf + "  </metadata>\n"
+    opf = opf + "  <manifest>\n"
+    opf = opf + "    <item id=\"toc\" href=\"toc.ncx\" media-type=\"application/x-dtbncx+xml\"/>\n"
+
+    if (has_cover) {
+        opf = opf + "    <item id=\"cover-image\" href=\"cover." + cover_ext + "\" media-type=\"" + cover_media_type + "\" properties=\"cover-image\"/>\n"
     }
 
-    var toc_xhtml = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n" +
-        "<!DOCTYPE html>\n" +
-        "<html xmlns=\"http://www.w3.org/1999/xhtml\" xmlns:epub=\"http://www.idpf.org/2007/ops\" dir=\"" + dir_attr + "\" lang=\"" + language + "\">\n" +
-        "<head>\n" +
-        "  <meta charset=\"utf-8\" />\n" +
-        "  <title>" + escape_xml(title) + "</title>\n" +
-        "</head>\n" +
-        "<body>\n" +
-        "  <nav epub:type=\"toc\" id=\"toc\">\n" +
-        "    <h1>" + escape_xml(toc_title) + "</h1>\n" +
-        "    <ol>\n" +
-        arrayjoin(toc_items, "\n") + "\n" +
-        "    </ol>\n" +
-        "  </nav>\n" +
-        "</body>\n" +
-        "</html>\n"
-    filewrite(hbp_dir + "/OPF/toc.xhtml", toc_xhtml)
-
-    # 11. Create OPF/content.opf
-    var manifest_xml_lines = []
-    arraypush(manifest_xml_lines, "    <item id=\"toc\" href=\"toc.xhtml\" media-type=\"application/xhtml+xml\" properties=\"nav\"/>")
-    if (cover_dest_filename != "") {
-        arraypush(manifest_xml_lines, "    <item id=\"cover-image\" href=\"" + cover_dest_filename + "\" media-type=\"" + cover_mime + "\" properties=\"cover-image\"/>")
-    }
-    for (var it of items_manifest) {
-        arraypush(manifest_xml_lines, it)
+    for (t of track_items) {
+        opf = opf + "    <item id=\"" + t.id + "\" href=\"audio/" + t.filename + "\" media-type=\"audio/mp4\"/>\n"
     }
 
-    var effective_desc = description
-    if (effective_desc == "") {
-        effective_desc = title
+    opf = opf + "  </manifest>\n"
+    opf = opf + "  <spine toc=\"toc\" page-progression-direction=\"" + page_prog_dir + "\">\n"
+
+    for (s_id of spine_items) {
+        opf = opf + "    <itemref idref=\"" + s_id + "\"/>\n"
     }
 
-    var content_opf = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n" +
-        "<package xmlns=\"http://www.idpf.org/2007/opf\" version=\"3.0\" unique-identifier=\"pub-id\">\n" +
-        "  <metadata xmlns:dc=\"http://purl.org/dc/elements/1.1/\">\n" +
-        "    <dc:identifier id=\"pub-id\">" + escape_xml(book_id) + "</dc:identifier>\n" +
-        "    <dc:title>" + escape_xml(title) + "</dc:title>\n" +
-        "    <dc:language>" + escape_xml(language) + "</dc:language>\n" +
-        "    <dc:format>audio</dc:format>\n" +
-        "    <dc:description>" + escape_xml(effective_desc) + "</dc:description>\n"
-    
-    if (creator != "") {
-        content_opf = content_opf + "    <dc:creator>" + escape_xml(creator) + "</dc:creator>\n"
+    opf = opf + "  </spine>\n"
+    opf = opf + "</package>\n"
+
+    filewrite(temp_hbp + "/OPF/content.opf", opf)
+
+    # 6. Build OPF/toc.ncx
+    var ncx = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n"
+    ncx = ncx + "<ncx xmlns=\"http://www.daisy.org/z3986/2005/ncx/\" version=\"2005-1\">\n"
+    ncx = ncx + "  <head>\n"
+    ncx = ncx + "    <meta name=\"dtb:uid\" content=\"" + escape_xml(identifier) + "\"/>\n"
+    ncx = ncx + "    <meta name=\"dtb:depth\" content=\"1\"/>\n"
+    ncx = ncx + "    <meta name=\"dtb:totalPageCount\" content=\"0\"/>\n"
+    ncx = ncx + "    <meta name=\"dtb:maxPageNumber\" content=\"0\"/>\n"
+    ncx = ncx + "  </head>\n"
+    ncx = ncx + "  <docTitle><text>" + escape_xml(title) + "</text></docTitle>\n"
+    ncx = ncx + "  <docAuthor><text>" + escape_xml(author) + "</text></docAuthor>\n"
+    ncx = ncx + "  <navMap>\n"
+
+    for (np of nav_points) {
+        ncx = ncx + "    <navPoint id=\"navPoint-" + np.idx + "\" playOrder=\"" + np.idx + "\">\n"
+        ncx = ncx + "      <navLabel><text>" + escape_xml(np.title) + "</text></navLabel>\n"
+        ncx = ncx + "      <content src=\"" + np.src + "\"/>\n"
+        ncx = ncx + "    </navPoint>\n"
     }
 
+    ncx = ncx + "  </navMap>\n"
+    ncx = ncx + "</ncx>\n"
 
+    filewrite(temp_hbp + "/OPF/toc.ncx", ncx)
 
-    if (cover_dest_filename != "") {
-        content_opf = content_opf + "    <meta name=\"cover\" content=\"cover-image\"/>\n"
+    # 7. Package HBP
+    print("Compressing package into " + output_hbp + "...")
+    if (fileexists(output_hbp)) {
+        filedelete(output_hbp)
     }
 
-    content_opf = content_opf + "    <meta property=\"dcterms:modified\">" + iso_timestamp + "</meta>\n"
-    content_opf = content_opf + "  </metadata>\n"
-    content_opf = content_opf + "  <manifest>\n" + arrayjoin(manifest_xml_lines, "\n") + "\n  </manifest>\n"
-    content_opf = content_opf + "  <spine>\n" + arrayjoin(spine_items, "\n") + "\n  </spine>\n"
-    content_opf = content_opf + "</package>\n"
-
-    filewrite(hbp_dir + "/OPF/content.opf", content_opf)
-
-    # 12. Package HBP archive
-    print("-> Packaging HBP archive...")
-    if (file_exists(output_hbp)) {
-        remove_dir_all(output_hbp)
+    var parent_out = get_parent_dir(output_hbp)
+    if (parent_out != "" && parent_out != ".") {
+        make_dir_p(parent_out)
     }
 
-    var abs_output = resolve_abs_path(output_hbp)
-    var out_dir = get_parent_dir(abs_output)
-    make_dir_p(out_dir)
-
-    pack_hbp_archive(hbp_dir, abs_output)
+    pack_hbp_archive(temp_hbp, output_hbp)
 
     # Clean up temp
     remove_dir_all(temp_base)
 
-    if (file_exists(output_hbp) || file_exists(abs_output)) {
-        print("==================================================")
-        print("Conversion completed successfully!")
-        print("Created HBP package: " + output_hbp)
-        print("You can now open and edit the book in hbpmaker.")
-        print("==================================================")
+    if (fileexists(output_hbp)) {
+        print("Success! Created HBP package: " + output_hbp)
         return 0
     } else {
-        print("[ERROR] Failed to create HBP archive.")
+        print("Error: Failed to create output file: " + output_hbp)
         return 1
     }
 }
