@@ -4,6 +4,9 @@
 
 `lpf2hbp` is a standalone CLI tool written in **[OmniFlux](https://github.com/OriKuttner/omniflux)** that converts W3C Audiobooks (Lightweight Packaging Format `.lpf` or `.audiobook` ZIP archives conforming to the [W3C Audiobooks specification](https://www.w3.org/TR/audiobooks/)) into standard, compressed **HBP** (`.hbp`) audiobooks for Helicon Books.
 
+> **Note on Language & Repository Statistics:**
+> This project is written entirely in **[OmniFlux](https://github.com/OriKuttner/omniflux)** (source code in `lpf2hbp.of`), not JavaScript. Because OmniFlux compiles ahead-of-time to JavaScript for execution under Node.js, GitHub language detection identifies the bundled executable as JavaScript.
+
 For full technical details and architecture of the format, see the [HBP Specification (hbp.md)](hbp.md).
 
 Audio tracks (typically MP3) are compressed into highly optimized **Opus audio packed inside MP4 containers** (`.mp4`), providing full native compatibility across Apple devices (iOS, Safari, AVFoundation), Android, and desktop environments.
