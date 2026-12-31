@@ -2281,7 +2281,7 @@ async function run_conversion() {
       //! OF_LINE: lpf2hbp.of:355
       //! OF_LINE: lpf2hbp.of:356
       //! OF_LINE: lpf2hbp.of:357
-      let ffmpeg_cmd = "ffmpeg -y -v error -i '" + source_audio_path + "' -c:a libopus -b:a " + bitrate + " -ac 1 -vbr on -application voip -movflags +faststart '" + target_dest_path + "'";
+      let ffmpeg_cmd = "ffmpeg -y -v error -i '" + source_audio_path + "' -vn -c:a libopus -b:a " + bitrate + " -ac 1 -vbr on -application voip -movflags +faststart '" + target_dest_path + "'";
       //! OF_LINE: lpf2hbp.of:358
       let conv_res = await system(ffmpeg_cmd);
       //! OF_LINE: lpf2hbp.of:359
@@ -2364,103 +2364,103 @@ async function run_conversion() {
     }
     //! OF_LINE: lpf2hbp.of:424
     //! OF_LINE: lpf2hbp.of:425
-    let content_opf = '<?xml version="1.0" encoding="UTF-8"?>\n<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="pub-id">\n  <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">\n    <dc:identifier id="pub-id">' + await escape_xml(book_id) + "</dc:identifier>\n    <dc:title>" + await escape_xml(title) + "</dc:title>\n    <dc:language>" + await escape_xml(language) + "</dc:language>\n";
-    //! OF_LINE: lpf2hbp.of:431
-    //! OF_LINE: lpf2hbp.of:432
-    if (creator != "") {
-      //! OF_LINE: lpf2hbp.of:433
-      content_opf = content_opf + "    <dc:creator>" + await escape_xml(creator) + "</dc:creator>\n";
-      //! OF_LINE: lpf2hbp.of:434
+    let effective_desc = description;
+    //! OF_LINE: lpf2hbp.of:426
+    if (effective_desc == "") {
+      //! OF_LINE: lpf2hbp.of:427
+      effective_desc = title;
+      //! OF_LINE: lpf2hbp.of:428
     }
-    //! OF_LINE: lpf2hbp.of:435
-    //! OF_LINE: lpf2hbp.of:436
-    if (description != "") {
-      //! OF_LINE: lpf2hbp.of:437
-      content_opf = content_opf + "    <dc:description>" + await escape_xml(description) + "</dc:description>\n";
-      //! OF_LINE: lpf2hbp.of:438
-    }
+    //! OF_LINE: lpf2hbp.of:429
+    //! OF_LINE: lpf2hbp.of:430
+    let content_opf = '<?xml version="1.0" encoding="UTF-8"?>\n<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="pub-id">\n  <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">\n    <dc:identifier id="pub-id">' + await escape_xml(book_id) + "</dc:identifier>\n    <dc:title>" + await escape_xml(title) + "</dc:title>\n    <dc:language>" + await escape_xml(language) + "</dc:language>\n    <dc:format>audio</dc:format>\n    <dc:description>" + await escape_xml(effective_desc) + "</dc:description>\n";
+    //! OF_LINE: lpf2hbp.of:438
     //! OF_LINE: lpf2hbp.of:439
-    //! OF_LINE: lpf2hbp.of:440
-    if (cover_dest_filename != "") {
+    if (creator != "") {
+      //! OF_LINE: lpf2hbp.of:440
+      content_opf = content_opf + "    <dc:creator>" + await escape_xml(creator) + "</dc:creator>\n";
       //! OF_LINE: lpf2hbp.of:441
-      content_opf = content_opf + '    <meta name="cover" content="cover-image"/>\n';
-      //! OF_LINE: lpf2hbp.of:442
     }
+    //! OF_LINE: lpf2hbp.of:442
     //! OF_LINE: lpf2hbp.of:443
     //! OF_LINE: lpf2hbp.of:444
-    content_opf = content_opf + '    <meta property="dcterms:modified">' + curr_time + "</meta>\n";
     //! OF_LINE: lpf2hbp.of:445
-    content_opf = content_opf + "  </metadata>\n";
-    //! OF_LINE: lpf2hbp.of:446
-    content_opf = content_opf + "  <manifest>\n" + arrayjoin(manifest_xml_lines, "\n") + "\n  </manifest>\n";
-    //! OF_LINE: lpf2hbp.of:447
-    content_opf = content_opf + "  <spine>\n" + arrayjoin(spine_items, "\n") + "\n  </spine>\n";
-    //! OF_LINE: lpf2hbp.of:448
-    content_opf = content_opf + "</package>\n";
-    //! OF_LINE: lpf2hbp.of:449
-    //! OF_LINE: lpf2hbp.of:450
-    filewrite(hbp_dir + "/OPF/content.opf", content_opf);
-    //! OF_LINE: lpf2hbp.of:451
-    //! OF_LINE: lpf2hbp.of:452
-    //! OF_LINE: lpf2hbp.of:453
-    print("-> Packaging HBP archive...");
-    //! OF_LINE: lpf2hbp.of:454
-    if (file_exists(output_hbp)) {
-      //! OF_LINE: lpf2hbp.of:455
-      await system("rm -f '" + output_hbp + "'");
-      //! OF_LINE: lpf2hbp.of:456
+    if (cover_dest_filename != "") {
+      //! OF_LINE: lpf2hbp.of:446
+      content_opf = content_opf + '    <meta name="cover" content="cover-image"/>\n';
+      //! OF_LINE: lpf2hbp.of:447
     }
+    //! OF_LINE: lpf2hbp.of:448
+    //! OF_LINE: lpf2hbp.of:449
+    content_opf = content_opf + '    <meta property="dcterms:modified">' + curr_time + "</meta>\n";
+    //! OF_LINE: lpf2hbp.of:450
+    content_opf = content_opf + "  </metadata>\n";
+    //! OF_LINE: lpf2hbp.of:451
+    content_opf = content_opf + "  <manifest>\n" + arrayjoin(manifest_xml_lines, "\n") + "\n  </manifest>\n";
+    //! OF_LINE: lpf2hbp.of:452
+    content_opf = content_opf + "  <spine>\n" + arrayjoin(spine_items, "\n") + "\n  </spine>\n";
+    //! OF_LINE: lpf2hbp.of:453
+    content_opf = content_opf + "</package>\n";
+    //! OF_LINE: lpf2hbp.of:454
+    //! OF_LINE: lpf2hbp.of:455
+    filewrite(hbp_dir + "/OPF/content.opf", content_opf);
+    //! OF_LINE: lpf2hbp.of:456
     //! OF_LINE: lpf2hbp.of:457
     //! OF_LINE: lpf2hbp.of:458
-    let abs_output = output_hbp;
+    print("-> Packaging HBP archive...");
     //! OF_LINE: lpf2hbp.of:459
-    if (!await contains(abs_output, "/")) {
+    if (file_exists(output_hbp)) {
       //! OF_LINE: lpf2hbp.of:460
-      let cur_pwd = strtrim(await system("pwd"));
+      await system("rm -f '" + output_hbp + "'");
       //! OF_LINE: lpf2hbp.of:461
-      abs_output = cur_pwd + "/" + output_hbp;
-      //! OF_LINE: lpf2hbp.of:462
     }
+    //! OF_LINE: lpf2hbp.of:462
     //! OF_LINE: lpf2hbp.of:463
+    let abs_output = strtrim(await system('realpath -m "' + output_hbp + '"'));
     //! OF_LINE: lpf2hbp.of:464
-    let pack_cmd = "cd '" + hbp_dir + "' && zip -0 -X '" + abs_output + "' mimetype && zip -r -9 '" + abs_output + "' META-INF OPF";
+    let out_dir = strtrim(await system('dirname "' + abs_output + '"'));
     //! OF_LINE: lpf2hbp.of:465
-    await system(pack_cmd);
+    await system('mkdir -p "' + out_dir + '"');
     //! OF_LINE: lpf2hbp.of:466
     //! OF_LINE: lpf2hbp.of:467
+    let pack_cmd = "cd '" + hbp_dir + "' && zip -0 -X '" + abs_output + "' mimetype && zip -r -9 '" + abs_output + "' META-INF OPF";
     //! OF_LINE: lpf2hbp.of:468
-    await system("rm -rf '" + temp_base + "'");
+    await system(pack_cmd);
     //! OF_LINE: lpf2hbp.of:469
     //! OF_LINE: lpf2hbp.of:470
+    //! OF_LINE: lpf2hbp.of:471
+    await system("rm -rf '" + temp_base + "'");
+    //! OF_LINE: lpf2hbp.of:472
+    //! OF_LINE: lpf2hbp.of:473
     if (file_exists(output_hbp) || file_exists(abs_output)) {
-      //! OF_LINE: lpf2hbp.of:471
-      print("==================================================");
-      //! OF_LINE: lpf2hbp.of:472
-      print("Conversion completed successfully!");
-      //! OF_LINE: lpf2hbp.of:473
-      print("Created HBP package: " + output_hbp);
       //! OF_LINE: lpf2hbp.of:474
-      print("You can now open and edit the book in hbpmaker.");
-      //! OF_LINE: lpf2hbp.of:475
       print("==================================================");
+      //! OF_LINE: lpf2hbp.of:475
+      print("Conversion completed successfully!");
       //! OF_LINE: lpf2hbp.of:476
-      return 0;
+      print("Created HBP package: " + output_hbp);
       //! OF_LINE: lpf2hbp.of:477
-    } else {
+      print("You can now open and edit the book in hbpmaker.");
       //! OF_LINE: lpf2hbp.of:478
-      print("[ERROR] Failed to create HBP archive.");
+      print("==================================================");
       //! OF_LINE: lpf2hbp.of:479
-      return 1;
+      return 0;
       //! OF_LINE: lpf2hbp.of:480
+    } else {
+      //! OF_LINE: lpf2hbp.of:481
+      print("[ERROR] Failed to create HBP archive.");
+      //! OF_LINE: lpf2hbp.of:482
+      return 1;
+      //! OF_LINE: lpf2hbp.of:483
     }
-    //! OF_LINE: lpf2hbp.of:481
+    //! OF_LINE: lpf2hbp.of:484
   } catch (err) {
     throw err;
   }
 }
-//! OF_LINE: lpf2hbp.of:482
-//! OF_LINE: lpf2hbp.of:483
 //! OF_LINE: lpf2hbp.of:485
+//! OF_LINE: lpf2hbp.of:486
+//! OF_LINE: lpf2hbp.of:488
 global.print_usage = print_usage;
 global.is_arr = is_arr;
 global.is_obj = is_obj;
@@ -2473,7 +2473,7 @@ global.is_rtl_lang = is_rtl_lang;
 global.run_conversion = run_conversion;
 (async () => {
   await run_conversion();
-  //! OF_LINE: lpf2hbp.of:484
+  //! OF_LINE: lpf2hbp.of:487
 })().catch((err) => {
   if (typeof formatRuntimeError === "function") {
     formatRuntimeError(err);
