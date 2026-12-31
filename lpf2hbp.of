@@ -1,0 +1,484 @@
+# LPF (W3C Audiobook) to HBP (Helicon Book Package) Converter
+# Converts W3C LPF Audiobooks (.lpf / ZIP) to compressed HBP (.hbp) format with Opus audio in MP4 container
+
+include "stdlib/system.of"
+
+define task print_usage() {
+    print("Usage: lpf2hbp <input.lpf> [output.hbp] [--bitrate 8k|16k]")
+    print("Example: lpf2hbp my_audiobook.lpf")
+    print("Example: lpf2hbp my_audiobook.lpf /path/to/book.hbp --bitrate 16k")
+}
+
+define task is_arr(val) {
+    return describe(val) == "array"
+}
+
+define task is_obj(val) {
+    return describe(val) == "object"
+}
+
+define task is_str(val) {
+    return describe(val) == "string"
+}
+
+define task ends_with(str, suffix) {
+    if (str == null || suffix == null) {
+        return false
+    }
+    var l_str = len(str)
+    var l_suf = len(suffix)
+    if (l_suf > l_str) {
+        return false
+    }
+    return strsub(str, l_str - l_suf, l_suf) == suffix
+}
+
+define task contains(str, search) {
+    if (str == null || search == null) {
+        return false
+    }
+    return strindexof(str, search) >= 0
+}
+
+define task clean_string(str) {
+    if (str == null) {
+        return ""
+    }
+    var res = "" + str
+    res = strreplace(res, "\r", "")
+    return strtrim(res)
+}
+
+define task escape_xml(str) {
+    if (str == null) {
+        return ""
+    }
+    var res = "" + str
+    res = strreplace(res, "&", "&amp;")
+    res = strreplace(res, "<", "&lt;")
+    res = strreplace(res, ">", "&gt;")
+    res = strreplace(res, "\"", "&quot;")
+    res = strreplace(res, "'", "&apos;")
+    return res
+}
+
+define task is_rtl_lang(lang) {
+    if (lang == null) {
+        return false
+    }
+    var l = strlower(strtrim(lang))
+    if (l == "he" || l == "heb" || l == "he-il" || l == "ar" || l == "ara" || l == "fa" || l == "ur") {
+        return true
+    }
+    return false
+}
+
+define task run_conversion() {
+    var cli_args = args
+    if (cli_args == null || len(cli_args) == 0) {
+        print_usage()
+        return 1
+    }
+
+    var input_lpf = ""
+    var output_hbp = ""
+    var bitrate = "8k"
+
+    var i = 0
+    for (i = 0; i < len(cli_args); i = i + 1) {
+        var arg = cli_args[i]
+        if (arg == "--help" || arg == "-h") {
+            print_usage()
+            return 0
+        }
+        if (arg == "--bitrate" && i + 1 < len(cli_args)) {
+            i = i + 1
+            bitrate = cli_args[i]
+        } else if (input_lpf == "") {
+            input_lpf = arg
+        } else if (output_hbp == "") {
+            output_hbp = arg
+        }
+    }
+
+    if (input_lpf == "") {
+        print("[ERROR] No input .lpf file specified.")
+        print_usage()
+        return 1
+    }
+
+    if (!file_exists(input_lpf)) {
+        print("[ERROR] Input file does not exist: " + input_lpf)
+        return 1
+    }
+
+    # If output_hbp not provided, derive it from input_lpf
+    if (output_hbp == "") {
+        if (ends_with(input_lpf, ".lpf")) {
+            output_hbp = strsub(input_lpf, 0, len(input_lpf) - 4) + ".hbp"
+        } else if (ends_with(input_lpf, ".zip")) {
+            output_hbp = strsub(input_lpf, 0, len(input_lpf) - 4) + ".hbp"
+        } else {
+            output_hbp = input_lpf + ".hbp"
+        }
+    }
+
+    print("==================================================")
+    print("Starting LPF to HBP conversion:")
+    print("Input file:         " + input_lpf)
+    print("Output file:        " + output_hbp)
+    print("Opus audio bitrate: " + bitrate)
+    print("==================================================")
+
+    # 1. Create temporary working directory
+    var curr_time = time()
+    var temp_base = "/tmp/lpf2hbp_" + curr_time
+    var extract_dir = temp_base + "/extracted"
+    var hbp_dir = temp_base + "/hbp"
+
+    system("mkdir -p '" + extract_dir + "' '" + hbp_dir + "/META-INF' '" + hbp_dir + "/OPF'")
+
+    # 2. Extract LPF archive
+    print("-> Extracting LPF archive...")
+    var unzip_cmd = "unzip -q '" + input_lpf + "' -d '" + extract_dir + "'"
+    system(unzip_cmd)
+
+    # 3. Locate publication.json or manifest.json
+    var manifest_path = ""
+    if (file_exists(extract_dir + "/publication.json")) {
+        manifest_path = extract_dir + "/publication.json"
+    } else if (file_exists(extract_dir + "/manifest.json")) {
+        manifest_path = extract_dir + "/manifest.json"
+    } else if (file_exists(extract_dir + "/index.json")) {
+        manifest_path = extract_dir + "/index.json"
+    }
+
+    if (manifest_path == "") {
+        print("[ERROR] No publication.json or manifest.json found in the LPF archive!")
+        system("rm -rf '" + temp_base + "'")
+        return 1
+    }
+
+    var manifest_str = fileread(manifest_path)
+    if (manifest_str == "") {
+        print("[ERROR] Manifest file is empty!")
+        system("rm -rf '" + temp_base + "'")
+        return 1
+    }
+
+    var manifest = jsonparse(manifest_str)
+    if (manifest == null) {
+        print("[ERROR] Failed to parse manifest JSON.")
+        system("rm -rf '" + temp_base + "'")
+        return 1
+    }
+
+    # 4. Extract metadata
+    # Title (name)
+    var title = "Untitled Audiobook"
+    if (manifest["name"] != null && manifest["name"] != "") {
+        title = clean_string(manifest["name"])
+    } else if (manifest["title"] != null && manifest["title"] != "") {
+        title = clean_string(manifest["title"])
+    }
+
+    # Author (creator / author / readBy)
+    var creator = ""
+    if (manifest["author"] != null) {
+        if (is_arr(manifest["author"])) {
+            var authors = manifest["author"]
+            var a_list = []
+            for (var a of authors) {
+                if (is_obj(a) && a["name"] != null) {
+                    arraypush(a_list, clean_string(a["name"]))
+                } else if (is_str(a)) {
+                    arraypush(a_list, clean_string(a))
+                }
+            }
+            creator = arrayjoin(a_list, ", ")
+        } else if (is_obj(manifest["author"]) && manifest["author"]["name"] != null) {
+            creator = clean_string(manifest["author"]["name"])
+        } else if (is_str(manifest["author"])) {
+            creator = clean_string(manifest["author"])
+        }
+    }
+    if (creator == "" && manifest["readBy"] != null) {
+        if (is_obj(manifest["readBy"]) && manifest["readBy"]["name"] != null) {
+            creator = clean_string(manifest["readBy"]["name"])
+        } else if (is_str(manifest["readBy"])) {
+            creator = clean_string(manifest["readBy"])
+        }
+    }
+
+    # Language
+    var language = "en"
+    if (manifest["inLanguage"] != null && manifest["inLanguage"] != "") {
+        language = clean_string(manifest["inLanguage"])
+    }
+
+    # Description (root-level description in publication.json)
+    var description = ""
+    if (manifest["description"] != null && manifest["description"] != "") {
+        description = clean_string(manifest["description"])
+    }
+
+    # Identifier / ID
+    var book_id = ""
+    if (manifest["id"] != null && manifest["id"] != "") {
+        book_id = clean_string(manifest["id"])
+    } else if (manifest["identifier"] != null && manifest["identifier"] != "") {
+        book_id = clean_string(manifest["identifier"])
+    } else {
+        book_id = "urn:uuid:hbp-" + curr_time
+    }
+
+    print("-> Extracted metadata:")
+    print("   Title:           " + title)
+    print("   Author/Narrator: " + creator)
+    print("   Language:        " + language)
+    print("   Identifier:      " + book_id)
+    if (description != "") {
+        var desc_preview = description
+        if (len(desc_preview) > 80) {
+            desc_preview = strsub(desc_preview, 0, 80) + "..."
+        }
+        print("   Description:     " + desc_preview)
+    }
+
+    # 5. Extract cover image (if present in resources or links)
+    var cover_file = ""
+    var cover_dest_filename = ""
+    var cover_mime = ""
+    if (manifest["resources"] != null && is_arr(manifest["resources"])) {
+        for (var res of manifest["resources"]) {
+            var rel = "" + res["rel"]
+            var url = "" + res["url"]
+            if (url == "") {
+                url = "" + res["href"]
+            }
+            if (rel == "cover" || contains(url, "cover")) {
+                if (file_exists(extract_dir + "/" + url)) {
+                    cover_file = url
+                    cover_mime = "" + res["encodingFormat"]
+                    if (cover_mime == "" || cover_mime == "null") {
+                        cover_mime = "" + res["type"]
+                    }
+                    break
+                }
+            }
+        }
+    }
+
+    # Fallback search for cover image if not explicitly in resources
+    if (cover_file == "") {
+        if (file_exists(extract_dir + "/cover.jpg")) {
+            cover_file = "cover.jpg"
+            cover_mime = "image/jpeg"
+        } else if (file_exists(extract_dir + "/cover.png")) {
+            cover_file = "cover.png"
+            cover_mime = "image/png"
+        }
+    }
+
+    if (cover_file != "") {
+        var ext = "jpg"
+        if (ends_with(cover_file, ".png")) {
+            ext = "png"
+            if (cover_mime == "") { cover_mime = "image/png" }
+        } else if (cover_mime == "") {
+            cover_mime = "image/jpeg"
+        }
+        cover_dest_filename = "cover." + ext
+        system("cp '" + extract_dir + "/" + cover_file + "' '" + hbp_dir + "/OPF/" + cover_dest_filename + "'")
+        print("-> Found and copied cover image: " + cover_dest_filename)
+    }
+
+    # 6. Reading Order (Audio files list)
+    var reading_order = []
+    if (manifest["readingOrder"] != null && is_arr(manifest["readingOrder"])) {
+        reading_order = manifest["readingOrder"]
+    } else if (manifest["spine"] != null && is_arr(manifest["spine"])) {
+        reading_order = manifest["spine"]
+    }
+
+    if (len(reading_order) == 0) {
+        print("[ERROR] readingOrder list in manifest is empty!")
+        system("rm -rf '" + temp_base + "'")
+        return 1
+    }
+
+    print("-> Found " + len(reading_order) + " audio track(s) in readingOrder for conversion and compression")
+
+    # 7. Convert each audio track to Opus in MP4 container
+    var items_manifest = []
+    var toc_items = []
+    var spine_items = []
+
+    var track_idx = 1
+    for (var track of reading_order) {
+        var track_url = ""
+        var track_title = ""
+
+        if (is_obj(track)) {
+            track_url = "" + track["url"]
+            if (track_url == "" || track_url == "null") {
+                track_url = "" + track["href"]
+            }
+            if (track["title"] != null && track["title"] != "") {
+                track_title = clean_string(track["title"])
+            } else if (track["name"] != null && track["name"] != "") {
+                track_title = clean_string(track["name"])
+            }
+        } else if (is_str(track)) {
+            track_url = "" + track
+        }
+
+        if (track_title == "") {
+            track_title = "Track " + track_idx
+        }
+
+        var source_audio_path = extract_dir + "/" + track_url
+        if (!file_exists(source_audio_path)) {
+            print("[WARNING] Source audio file not found: " + source_audio_path)
+        }
+
+        # Form target filename
+        var num_padded = "" + track_idx
+        if (track_idx < 10) {
+            num_padded = "00" + track_idx
+        } else if (track_idx < 100) {
+            num_padded = "0" + track_idx
+        }
+        var target_filename = "track_" + num_padded + ".mp4"
+        var target_dest_path = hbp_dir + "/OPF/" + target_filename
+
+        print("   [" + track_idx + "/" + len(reading_order) + "] Compressing: " + track_url + " -> " + target_filename + " (" + track_title + ")")
+
+        # ffmpeg conversion: Opus in MP4 container with faststart (Apple/Web/Android compatible)
+        var ffmpeg_cmd = "ffmpeg -y -v error -i '" + source_audio_path + "' -c:a libopus -b:a " + bitrate + " -ac 1 -vbr on -application voip -movflags +faststart '" + target_dest_path + "'"
+        var conv_res = system(ffmpeg_cmd)
+        
+        var is_mp4 = ends_with(target_filename, ".mp4")
+        var media_type = "audio/mpeg"
+        if (is_mp4) {
+            media_type = "audio/mp4"
+        }
+
+        var item_id = "audio-" + num_padded
+        arraypush(items_manifest, "    <item id=\"" + item_id + "\" href=\"" + target_filename + "\" media-type=\"" + media_type + "\"/>")
+        arraypush(spine_items, "    <itemref idref=\"" + item_id + "\"/>")
+        arraypush(toc_items, "      <li><a href=\"" + target_filename + "\">" + escape_xml(track_title) + "</a></li>")
+
+        track_idx = track_idx + 1
+    }
+
+    # 8. Create mimetype file (application/hbp+zip)
+    filewrite(hbp_dir + "/mimetype", "application/hbp+zip")
+
+    # 9. Create META-INF/container.xml
+    var container_xml = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n" +
+        "<container version=\"1.0\" xmlns=\"urn:oasis:names:tc:opendocument:xmlns:container\">\n" +
+        "    <rootfiles>\n" +
+        "        <rootfile full-path=\"OPF/content.opf\" media-type=\"application/oebps-package+xml\"/>\n" +
+        "    </rootfiles>\n" +
+        "</container>\n"
+    filewrite(hbp_dir + "/META-INF/container.xml", container_xml)
+
+    # 10. Create OPF/toc.xhtml
+    var dir_attr = "ltr"
+    if (is_rtl_lang(language)) {
+        dir_attr = "rtl"
+    }
+
+    var toc_title = "Table of Contents"
+    if (dir_attr == "rtl") {
+        toc_title = "תוכן עניינים"
+    }
+
+    var toc_xhtml = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n" +
+        "<!DOCTYPE html>\n" +
+        "<html xmlns=\"http://www.w3.org/1999/xhtml\" xmlns:epub=\"http://www.idpf.org/2007/ops\" dir=\"" + dir_attr + "\" lang=\"" + language + "\">\n" +
+        "<head>\n" +
+        "  <meta charset=\"utf-8\" />\n" +
+        "  <title>" + escape_xml(title) + "</title>\n" +
+        "</head>\n" +
+        "<body>\n" +
+        "  <nav epub:type=\"toc\" id=\"toc\">\n" +
+        "    <h1>" + escape_xml(toc_title) + "</h1>\n" +
+        "    <ol>\n" +
+        arrayjoin(toc_items, "\n") + "\n" +
+        "    </ol>\n" +
+        "  </nav>\n" +
+        "</body>\n" +
+        "</html>\n"
+    filewrite(hbp_dir + "/OPF/toc.xhtml", toc_xhtml)
+
+    # 11. Create OPF/content.opf
+    var manifest_xml_lines = []
+    arraypush(manifest_xml_lines, "    <item id=\"toc\" href=\"toc.xhtml\" media-type=\"application/xhtml+xml\" properties=\"nav\"/>")
+    if (cover_dest_filename != "") {
+        arraypush(manifest_xml_lines, "    <item id=\"cover-image\" href=\"" + cover_dest_filename + "\" media-type=\"" + cover_mime + "\" properties=\"cover-image\"/>")
+    }
+    for (var it of items_manifest) {
+        arraypush(manifest_xml_lines, it)
+    }
+
+    var content_opf = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n" +
+        "<package xmlns=\"http://www.idpf.org/2007/opf\" version=\"3.0\" unique-identifier=\"pub-id\">\n" +
+        "  <metadata xmlns:dc=\"http://purl.org/dc/elements/1.1/\">\n" +
+        "    <dc:identifier id=\"pub-id\">" + escape_xml(book_id) + "</dc:identifier>\n" +
+        "    <dc:title>" + escape_xml(title) + "</dc:title>\n" +
+        "    <dc:language>" + escape_xml(language) + "</dc:language>\n"
+    
+    if (creator != "") {
+        content_opf = content_opf + "    <dc:creator>" + escape_xml(creator) + "</dc:creator>\n"
+    }
+
+    if (description != "") {
+        content_opf = content_opf + "    <dc:description>" + escape_xml(description) + "</dc:description>\n"
+    }
+
+    if (cover_dest_filename != "") {
+        content_opf = content_opf + "    <meta name=\"cover\" content=\"cover-image\"/>\n"
+    }
+
+    content_opf = content_opf + "    <meta property=\"dcterms:modified\">" + curr_time + "</meta>\n"
+    content_opf = content_opf + "  </metadata>\n"
+    content_opf = content_opf + "  <manifest>\n" + arrayjoin(manifest_xml_lines, "\n") + "\n  </manifest>\n"
+    content_opf = content_opf + "  <spine>\n" + arrayjoin(spine_items, "\n") + "\n  </spine>\n"
+    content_opf = content_opf + "</package>\n"
+
+    filewrite(hbp_dir + "/OPF/content.opf", content_opf)
+
+    # 12. Package HBP archive
+    print("-> Packaging HBP archive...")
+    if (file_exists(output_hbp)) {
+        system("rm -f '" + output_hbp + "'")
+    }
+
+    var abs_output = output_hbp
+    if (!contains(abs_output, "/")) {
+        var cur_pwd = strtrim(system("pwd"))
+        abs_output = cur_pwd + "/" + output_hbp
+    }
+
+    var pack_cmd = "cd '" + hbp_dir + "' && zip -0 -X '" + abs_output + "' mimetype && zip -r -9 '" + abs_output + "' META-INF OPF"
+    system(pack_cmd)
+
+    # Clean up temp
+    system("rm -rf '" + temp_base + "'")
+
+    if (file_exists(output_hbp) || file_exists(abs_output)) {
+        print("==================================================")
+        print("Conversion completed successfully!")
+        print("Created HBP package: " + output_hbp)
+        print("You can now open and edit the book in hbpmaker.")
+        print("==================================================")
+        return 0
+    } else {
+        print("[ERROR] Failed to create HBP archive.")
+        return 1
+    }
+}
+
+run_conversion()
