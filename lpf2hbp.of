@@ -355,7 +355,7 @@ define task run_conversion() {
         print("   [" + track_idx + "/" + len(reading_order) + "] Compressing: " + track_url + " -> " + target_filename + " (" + track_title + ")")
 
         # ffmpeg conversion: Opus in MP4 container with faststart (Apple/Web/Android compatible)
-        var ffmpeg_cmd = "ffmpeg -y -v error -i '" + source_audio_path + "' -c:a libopus -b:a " + bitrate + " -ac 1 -vbr on -application voip -movflags +faststart '" + target_dest_path + "'"
+        var ffmpeg_cmd = "ffmpeg -y -v error -i '" + source_audio_path + "' -vn -c:a libopus -b:a " + bitrate + " -ac 1 -vbr on -application voip -movflags +faststart '" + target_dest_path + "'"
         var conv_res = system(ffmpeg_cmd)
         
         var is_mp4 = ends_with(target_filename, ".mp4")
@@ -423,20 +423,25 @@ define task run_conversion() {
         arraypush(manifest_xml_lines, it)
     }
 
+    var effective_desc = description
+    if (effective_desc == "") {
+        effective_desc = title
+    }
+
     var content_opf = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n" +
         "<package xmlns=\"http://www.idpf.org/2007/opf\" version=\"3.0\" unique-identifier=\"pub-id\">\n" +
         "  <metadata xmlns:dc=\"http://purl.org/dc/elements/1.1/\">\n" +
         "    <dc:identifier id=\"pub-id\">" + escape_xml(book_id) + "</dc:identifier>\n" +
         "    <dc:title>" + escape_xml(title) + "</dc:title>\n" +
-        "    <dc:language>" + escape_xml(language) + "</dc:language>\n"
+        "    <dc:language>" + escape_xml(language) + "</dc:language>\n" +
+        "    <dc:format>audio</dc:format>\n" +
+        "    <dc:description>" + escape_xml(effective_desc) + "</dc:description>\n"
     
     if (creator != "") {
         content_opf = content_opf + "    <dc:creator>" + escape_xml(creator) + "</dc:creator>\n"
     }
 
-    if (description != "") {
-        content_opf = content_opf + "    <dc:description>" + escape_xml(description) + "</dc:description>\n"
-    }
+
 
     if (cover_dest_filename != "") {
         content_opf = content_opf + "    <meta name=\"cover\" content=\"cover-image\"/>\n"
@@ -456,11 +461,9 @@ define task run_conversion() {
         system("rm -f '" + output_hbp + "'")
     }
 
-    var abs_output = output_hbp
-    if (!contains(abs_output, "/")) {
-        var cur_pwd = strtrim(system("pwd"))
-        abs_output = cur_pwd + "/" + output_hbp
-    }
+    var abs_output = strtrim(system("realpath -m \"" + output_hbp + "\""))
+    var out_dir = strtrim(system("dirname \"" + abs_output + "\""))
+    system("mkdir -p \"" + out_dir + "\"")
 
     var pack_cmd = "cd '" + hbp_dir + "' && zip -0 -X '" + abs_output + "' mimetype && zip -r -9 '" + abs_output + "' META-INF OPF"
     system(pack_cmd)
