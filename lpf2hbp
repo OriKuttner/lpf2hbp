@@ -869,7 +869,7 @@ ${errData.stack}`;
       }
       return null;
     }
-    function time2() {
+    function time() {
       return Math.floor(Date.now() / 1e3);
     }
     function microtime(getAsFloat = true) {
@@ -1184,7 +1184,7 @@ document.addEventListener('click', async (e) => {
     global.array_shift = arrayshift;
     global.arrayfind = arrayfind;
     global.array_find = arrayfind;
-    global.time = time2;
+    global.time = time;
     global.microtime = microtime;
     global.micro_time = microtime;
     global.dateyear = dateyear;
@@ -1761,706 +1761,898 @@ async function is_rtl_lang(lang) {
 }
 //! OF_LINE: lpf2hbp.of:74
 //! OF_LINE: lpf2hbp.of:75
-async function run_conversion() {
+async function get_utc_iso_timestamp() {
   try {
     //! OF_LINE: lpf2hbp.of:76
-    let cli_args = args;
     //! OF_LINE: lpf2hbp.of:77
-    if (cli_args == null || len(cli_args) == 0) {
-      //! OF_LINE: lpf2hbp.of:78
-      await print_usage();
-      //! OF_LINE: lpf2hbp.of:79
-      return 1;
-      //! OF_LINE: lpf2hbp.of:80
-    }
-    //! OF_LINE: lpf2hbp.of:81
-    //! OF_LINE: lpf2hbp.of:82
-    let input_lpf = "";
-    //! OF_LINE: lpf2hbp.of:83
-    let output_hbp = "";
-    //! OF_LINE: lpf2hbp.of:84
-    let bitrate = "8k";
-    //! OF_LINE: lpf2hbp.of:85
-    //! OF_LINE: lpf2hbp.of:86
-    let i = 0;
-    //! OF_LINE: lpf2hbp.of:87
-    for (i = 0; i < len(cli_args); i = i + 1) {
-      //! OF_LINE: lpf2hbp.of:88
-      let arg = cli_args[i];
-      //! OF_LINE: lpf2hbp.of:89
-      if (arg == "--help" || arg == "-h") {
-        //! OF_LINE: lpf2hbp.of:90
-        await print_usage();
-        //! OF_LINE: lpf2hbp.of:91
-        return 0;
-        //! OF_LINE: lpf2hbp.of:92
-      }
-      //! OF_LINE: lpf2hbp.of:93
-      if (arg == "--bitrate" && i + 1 < len(cli_args)) {
-        //! OF_LINE: lpf2hbp.of:94
-        i = i + 1;
-        //! OF_LINE: lpf2hbp.of:95
-        bitrate = cli_args[i];
-        //! OF_LINE: lpf2hbp.of:96
-      } else if (input_lpf == "") {
-        //! OF_LINE: lpf2hbp.of:97
-        input_lpf = arg;
-        //! OF_LINE: lpf2hbp.of:98
-      } else if (output_hbp == "") {
-        //! OF_LINE: lpf2hbp.of:99
-        output_hbp = arg;
-        //! OF_LINE: lpf2hbp.of:100
-      }
-      //! OF_LINE: lpf2hbp.of:101
-    }
-    //! OF_LINE: lpf2hbp.of:102
-    //! OF_LINE: lpf2hbp.of:103
-    if (input_lpf == "") {
-      //! OF_LINE: lpf2hbp.of:104
-      print("[ERROR] No input .lpf file specified.");
-      //! OF_LINE: lpf2hbp.of:105
-      await print_usage();
-      //! OF_LINE: lpf2hbp.of:106
-      return 1;
-      //! OF_LINE: lpf2hbp.of:107
-    }
-    //! OF_LINE: lpf2hbp.of:108
-    //! OF_LINE: lpf2hbp.of:109
-    if (!file_exists(input_lpf)) {
-      //! OF_LINE: lpf2hbp.of:110
-      print("[ERROR] Input file does not exist: " + input_lpf);
-      //! OF_LINE: lpf2hbp.of:111
-      return 1;
-      //! OF_LINE: lpf2hbp.of:112
-    }
-    //! OF_LINE: lpf2hbp.of:113
-    //! OF_LINE: lpf2hbp.of:114
-    //! OF_LINE: lpf2hbp.of:115
-    if (output_hbp == "") {
-      //! OF_LINE: lpf2hbp.of:116
-      if (await ends_with(input_lpf, ".lpf")) {
-        //! OF_LINE: lpf2hbp.of:117
-        output_hbp = strsub(input_lpf, 0, len(input_lpf) - 4) + ".hbp";
-        //! OF_LINE: lpf2hbp.of:118
-      } else if (await ends_with(input_lpf, ".zip")) {
-        //! OF_LINE: lpf2hbp.of:119
-        output_hbp = strsub(input_lpf, 0, len(input_lpf) - 4) + ".hbp";
-        //! OF_LINE: lpf2hbp.of:120
-      } else {
-        //! OF_LINE: lpf2hbp.of:121
-        output_hbp = input_lpf + ".hbp";
-        //! OF_LINE: lpf2hbp.of:122
-      }
-      //! OF_LINE: lpf2hbp.of:123
-    }
-    //! OF_LINE: lpf2hbp.of:124
-    //! OF_LINE: lpf2hbp.of:125
-    print("==================================================");
-    //! OF_LINE: lpf2hbp.of:126
-    print("Starting LPF to HBP conversion:");
-    //! OF_LINE: lpf2hbp.of:127
-    print("Input file:         " + input_lpf);
-    //! OF_LINE: lpf2hbp.of:128
-    print("Output file:        " + output_hbp);
-    //! OF_LINE: lpf2hbp.of:129
-    print("Opus audio bitrate: " + bitrate);
-    //! OF_LINE: lpf2hbp.of:130
-    print("==================================================");
-    //! OF_LINE: lpf2hbp.of:131
-    //! OF_LINE: lpf2hbp.of:132
-    //! OF_LINE: lpf2hbp.of:133
-    let curr_time = time();
-    //! OF_LINE: lpf2hbp.of:134
-    let temp_base = "/tmp/lpf2hbp_" + curr_time;
-    //! OF_LINE: lpf2hbp.of:135
-    let extract_dir = temp_base + "/extracted";
-    //! OF_LINE: lpf2hbp.of:136
-    let hbp_dir = temp_base + "/hbp";
-    //! OF_LINE: lpf2hbp.of:137
-    //! OF_LINE: lpf2hbp.of:138
-    await system("mkdir -p '" + extract_dir + "' '" + hbp_dir + "/META-INF' '" + hbp_dir + "/OPF'");
-    //! OF_LINE: lpf2hbp.of:139
-    //! OF_LINE: lpf2hbp.of:140
-    //! OF_LINE: lpf2hbp.of:141
-    print("-> Extracting LPF archive...");
-    //! OF_LINE: lpf2hbp.of:142
-    let unzip_cmd = "unzip -q '" + input_lpf + "' -d '" + extract_dir + "'";
-    //! OF_LINE: lpf2hbp.of:143
-    await system(unzip_cmd);
-    //! OF_LINE: lpf2hbp.of:144
-    //! OF_LINE: lpf2hbp.of:145
-    //! OF_LINE: lpf2hbp.of:146
-    let manifest_path = "";
-    //! OF_LINE: lpf2hbp.of:147
-    if (file_exists(extract_dir + "/publication.json")) {
-      //! OF_LINE: lpf2hbp.of:148
-      manifest_path = extract_dir + "/publication.json";
-      //! OF_LINE: lpf2hbp.of:149
-    } else if (file_exists(extract_dir + "/manifest.json")) {
-      //! OF_LINE: lpf2hbp.of:150
-      manifest_path = extract_dir + "/manifest.json";
-      //! OF_LINE: lpf2hbp.of:151
-    } else if (file_exists(extract_dir + "/index.json")) {
-      //! OF_LINE: lpf2hbp.of:152
-      manifest_path = extract_dir + "/index.json";
-      //! OF_LINE: lpf2hbp.of:153
-    }
-    //! OF_LINE: lpf2hbp.of:154
-    //! OF_LINE: lpf2hbp.of:155
-    if (manifest_path == "") {
-      //! OF_LINE: lpf2hbp.of:156
-      print("[ERROR] No publication.json or manifest.json found in the LPF archive!");
-      //! OF_LINE: lpf2hbp.of:157
-      await system("rm -rf '" + temp_base + "'");
-      //! OF_LINE: lpf2hbp.of:158
-      return 1;
-      //! OF_LINE: lpf2hbp.of:159
-    }
-    //! OF_LINE: lpf2hbp.of:160
-    //! OF_LINE: lpf2hbp.of:161
-    let manifest_str = fileread(manifest_path);
-    //! OF_LINE: lpf2hbp.of:162
-    if (manifest_str == "") {
-      //! OF_LINE: lpf2hbp.of:163
-      print("[ERROR] Manifest file is empty!");
-      //! OF_LINE: lpf2hbp.of:164
-      await system("rm -rf '" + temp_base + "'");
-      //! OF_LINE: lpf2hbp.of:165
-      return 1;
-      //! OF_LINE: lpf2hbp.of:166
-    }
-    //! OF_LINE: lpf2hbp.of:167
-    //! OF_LINE: lpf2hbp.of:168
-    let manifest = jsonparse(manifest_str);
-    //! OF_LINE: lpf2hbp.of:169
-    if (manifest == null) {
-      //! OF_LINE: lpf2hbp.of:170
-      print("[ERROR] Failed to parse manifest JSON.");
-      //! OF_LINE: lpf2hbp.of:171
-      await system("rm -rf '" + temp_base + "'");
-      //! OF_LINE: lpf2hbp.of:172
-      return 1;
-      //! OF_LINE: lpf2hbp.of:173
-    }
-    //! OF_LINE: lpf2hbp.of:174
-    //! OF_LINE: lpf2hbp.of:175
-    //! OF_LINE: lpf2hbp.of:176
-    //! OF_LINE: lpf2hbp.of:177
-    let title = "Untitled Audiobook";
-    //! OF_LINE: lpf2hbp.of:178
-    if (manifest["name"] != null && manifest["name"] != "") {
-      //! OF_LINE: lpf2hbp.of:179
-      title = await clean_string(manifest["name"]);
-      //! OF_LINE: lpf2hbp.of:180
-    } else if (manifest["title"] != null && manifest["title"] != "") {
-      //! OF_LINE: lpf2hbp.of:181
-      title = await clean_string(manifest["title"]);
-      //! OF_LINE: lpf2hbp.of:182
-    }
-    //! OF_LINE: lpf2hbp.of:183
-    //! OF_LINE: lpf2hbp.of:184
-    //! OF_LINE: lpf2hbp.of:185
-    let creator = "";
-    //! OF_LINE: lpf2hbp.of:186
-    if (manifest["author"] != null) {
-      //! OF_LINE: lpf2hbp.of:187
-      if (await is_arr(manifest["author"])) {
-        //! OF_LINE: lpf2hbp.of:188
-        let authors = manifest["author"];
-        //! OF_LINE: lpf2hbp.of:189
-        let a_list = [];
-        //! OF_LINE: lpf2hbp.of:190
-        for (let a of authors) {
-          //! OF_LINE: lpf2hbp.of:191
-          if (await is_obj(a) && a["name"] != null) {
-            //! OF_LINE: lpf2hbp.of:192
-            arraypush(a_list, await clean_string(a["name"]));
-            //! OF_LINE: lpf2hbp.of:193
-          } else if (await is_str(a)) {
-            //! OF_LINE: lpf2hbp.of:194
-            arraypush(a_list, await clean_string(a));
-            //! OF_LINE: lpf2hbp.of:195
-          }
-          //! OF_LINE: lpf2hbp.of:196
-        }
-        //! OF_LINE: lpf2hbp.of:197
-        creator = arrayjoin(a_list, ", ");
-        //! OF_LINE: lpf2hbp.of:198
-      } else if (await is_obj(manifest["author"]) && manifest["author"]["name"] != null) {
-        //! OF_LINE: lpf2hbp.of:199
-        creator = await clean_string(manifest["author"]["name"]);
-        //! OF_LINE: lpf2hbp.of:200
-      } else if (await is_str(manifest["author"])) {
-        //! OF_LINE: lpf2hbp.of:201
-        creator = await clean_string(manifest["author"]);
-        //! OF_LINE: lpf2hbp.of:202
-      }
-      //! OF_LINE: lpf2hbp.of:203
-    }
-    //! OF_LINE: lpf2hbp.of:204
-    if (creator == "" && manifest["readBy"] != null) {
-      //! OF_LINE: lpf2hbp.of:205
-      if (await is_obj(manifest["readBy"]) && manifest["readBy"]["name"] != null) {
-        //! OF_LINE: lpf2hbp.of:206
-        creator = await clean_string(manifest["readBy"]["name"]);
-        //! OF_LINE: lpf2hbp.of:207
-      } else if (await is_str(manifest["readBy"])) {
-        //! OF_LINE: lpf2hbp.of:208
-        creator = await clean_string(manifest["readBy"]);
-        //! OF_LINE: lpf2hbp.of:209
-      }
-      //! OF_LINE: lpf2hbp.of:210
-    }
-    //! OF_LINE: lpf2hbp.of:211
-    //! OF_LINE: lpf2hbp.of:212
-    //! OF_LINE: lpf2hbp.of:213
-    let language = "en";
-    //! OF_LINE: lpf2hbp.of:214
-    if (manifest["inLanguage"] != null && manifest["inLanguage"] != "") {
-      //! OF_LINE: lpf2hbp.of:215
-      language = await clean_string(manifest["inLanguage"]);
-      //! OF_LINE: lpf2hbp.of:216
-    }
-    //! OF_LINE: lpf2hbp.of:217
-    //! OF_LINE: lpf2hbp.of:218
-    //! OF_LINE: lpf2hbp.of:219
-    let description = "";
-    //! OF_LINE: lpf2hbp.of:220
-    if (manifest["description"] != null && manifest["description"] != "") {
-      //! OF_LINE: lpf2hbp.of:221
-      description = await clean_string(manifest["description"]);
-      //! OF_LINE: lpf2hbp.of:222
-    }
-    //! OF_LINE: lpf2hbp.of:223
-    //! OF_LINE: lpf2hbp.of:224
-    //! OF_LINE: lpf2hbp.of:225
-    let book_id = "";
-    //! OF_LINE: lpf2hbp.of:226
-    if (manifest["id"] != null && manifest["id"] != "") {
-      //! OF_LINE: lpf2hbp.of:227
-      book_id = await clean_string(manifest["id"]);
-      //! OF_LINE: lpf2hbp.of:228
-    } else if (manifest["identifier"] != null && manifest["identifier"] != "") {
-      //! OF_LINE: lpf2hbp.of:229
-      book_id = await clean_string(manifest["identifier"]);
-      //! OF_LINE: lpf2hbp.of:230
-    } else {
-      //! OF_LINE: lpf2hbp.of:231
-      book_id = "urn:uuid:hbp-" + curr_time;
-      //! OF_LINE: lpf2hbp.of:232
-    }
-    //! OF_LINE: lpf2hbp.of:233
-    //! OF_LINE: lpf2hbp.of:234
-    print("-> Extracted metadata:");
-    //! OF_LINE: lpf2hbp.of:235
-    print("   Title:           " + title);
-    //! OF_LINE: lpf2hbp.of:236
-    print("   Author/Narrator: " + creator);
-    //! OF_LINE: lpf2hbp.of:237
-    print("   Language:        " + language);
-    //! OF_LINE: lpf2hbp.of:238
-    print("   Identifier:      " + book_id);
-    //! OF_LINE: lpf2hbp.of:239
-    if (description != "") {
-      //! OF_LINE: lpf2hbp.of:240
-      let desc_preview = description;
-      //! OF_LINE: lpf2hbp.of:241
-      if (len(desc_preview) > 80) {
-        //! OF_LINE: lpf2hbp.of:242
-        desc_preview = strsub(desc_preview, 0, 80) + "...";
-        //! OF_LINE: lpf2hbp.of:243
-      }
-      //! OF_LINE: lpf2hbp.of:244
-      print("   Description:     " + desc_preview);
-      //! OF_LINE: lpf2hbp.of:245
-    }
-    //! OF_LINE: lpf2hbp.of:246
-    //! OF_LINE: lpf2hbp.of:247
-    //! OF_LINE: lpf2hbp.of:248
-    let cover_file = "";
-    //! OF_LINE: lpf2hbp.of:249
-    let cover_dest_filename = "";
-    //! OF_LINE: lpf2hbp.of:250
-    let cover_mime = "";
-    //! OF_LINE: lpf2hbp.of:251
-    if (manifest["resources"] != null && await is_arr(manifest["resources"])) {
-      //! OF_LINE: lpf2hbp.of:252
-      for (let res of manifest["resources"]) {
-        //! OF_LINE: lpf2hbp.of:253
-        let rel = "" + res["rel"];
-        //! OF_LINE: lpf2hbp.of:254
-        let url = "" + res["url"];
-        //! OF_LINE: lpf2hbp.of:255
-        if (url == "") {
-          //! OF_LINE: lpf2hbp.of:256
-          url = "" + res["href"];
-          //! OF_LINE: lpf2hbp.of:257
-        }
-        //! OF_LINE: lpf2hbp.of:258
-        if (rel == "cover" || await contains(url, "cover")) {
-          //! OF_LINE: lpf2hbp.of:259
-          if (file_exists(extract_dir + "/" + url)) {
-            //! OF_LINE: lpf2hbp.of:260
-            cover_file = url;
-            //! OF_LINE: lpf2hbp.of:261
-            cover_mime = "" + res["encodingFormat"];
-            //! OF_LINE: lpf2hbp.of:262
-            if (cover_mime == "" || cover_mime == "null") {
-              //! OF_LINE: lpf2hbp.of:263
-              cover_mime = "" + res["type"];
-              //! OF_LINE: lpf2hbp.of:264
-            }
-            //! OF_LINE: lpf2hbp.of:265
-            break;
-            //! OF_LINE: lpf2hbp.of:266
-          }
-          //! OF_LINE: lpf2hbp.of:267
-        }
-        //! OF_LINE: lpf2hbp.of:268
-      }
-      //! OF_LINE: lpf2hbp.of:269
-    }
-    //! OF_LINE: lpf2hbp.of:270
-    //! OF_LINE: lpf2hbp.of:271
-    //! OF_LINE: lpf2hbp.of:272
-    if (cover_file == "") {
-      //! OF_LINE: lpf2hbp.of:273
-      if (file_exists(extract_dir + "/cover.jpg")) {
-        //! OF_LINE: lpf2hbp.of:274
-        cover_file = "cover.jpg";
-        //! OF_LINE: lpf2hbp.of:275
-        cover_mime = "image/jpeg";
-        //! OF_LINE: lpf2hbp.of:276
-      } else if (file_exists(extract_dir + "/cover.png")) {
-        //! OF_LINE: lpf2hbp.of:277
-        cover_file = "cover.png";
-        //! OF_LINE: lpf2hbp.of:278
-        cover_mime = "image/png";
-        //! OF_LINE: lpf2hbp.of:279
-      }
-      //! OF_LINE: lpf2hbp.of:280
-    }
-    //! OF_LINE: lpf2hbp.of:281
-    //! OF_LINE: lpf2hbp.of:282
-    if (cover_file != "") {
-      //! OF_LINE: lpf2hbp.of:283
-      let ext = "jpg";
-      //! OF_LINE: lpf2hbp.of:284
-      if (await ends_with(cover_file, ".png")) {
-        //! OF_LINE: lpf2hbp.of:285
-        ext = "png";
-        //! OF_LINE: lpf2hbp.of:286
-        if (cover_mime == "") {
-          //! OF_LINE: lpf2hbp.of:287
-          cover_mime = "image/png";
-          //! OF_LINE: lpf2hbp.of:287
-        }
-        //! OF_LINE: lpf2hbp.of:287
-      } else if (cover_mime == "") {
-        //! OF_LINE: lpf2hbp.of:288
-        cover_mime = "image/jpeg";
-        //! OF_LINE: lpf2hbp.of:289
-      }
-      //! OF_LINE: lpf2hbp.of:290
-      cover_dest_filename = "cover." + ext;
-      //! OF_LINE: lpf2hbp.of:291
-      await system("cp '" + extract_dir + "/" + cover_file + "' '" + hbp_dir + "/OPF/" + cover_dest_filename + "'");
-      //! OF_LINE: lpf2hbp.of:292
-      print("-> Found and copied cover image: " + cover_dest_filename);
-      //! OF_LINE: lpf2hbp.of:293
-    }
-    //! OF_LINE: lpf2hbp.of:294
-    //! OF_LINE: lpf2hbp.of:295
-    //! OF_LINE: lpf2hbp.of:296
-    let reading_order = [];
-    //! OF_LINE: lpf2hbp.of:297
-    if (manifest["readingOrder"] != null && await is_arr(manifest["readingOrder"])) {
-      //! OF_LINE: lpf2hbp.of:298
-      reading_order = manifest["readingOrder"];
-      //! OF_LINE: lpf2hbp.of:299
-    } else if (manifest["spine"] != null && await is_arr(manifest["spine"])) {
-      //! OF_LINE: lpf2hbp.of:300
-      reading_order = manifest["spine"];
-      //! OF_LINE: lpf2hbp.of:301
-    }
-    //! OF_LINE: lpf2hbp.of:302
-    //! OF_LINE: lpf2hbp.of:303
-    if (len(reading_order) == 0) {
-      //! OF_LINE: lpf2hbp.of:304
-      print("[ERROR] readingOrder list in manifest is empty!");
-      //! OF_LINE: lpf2hbp.of:305
-      await system("rm -rf '" + temp_base + "'");
-      //! OF_LINE: lpf2hbp.of:306
-      return 1;
-      //! OF_LINE: lpf2hbp.of:307
-    }
-    //! OF_LINE: lpf2hbp.of:308
-    //! OF_LINE: lpf2hbp.of:309
-    print("-> Found " + len(reading_order) + " audio track(s) in readingOrder for conversion and compression");
-    //! OF_LINE: lpf2hbp.of:310
-    //! OF_LINE: lpf2hbp.of:311
-    //! OF_LINE: lpf2hbp.of:312
-    let items_manifest = [];
-    //! OF_LINE: lpf2hbp.of:313
-    let toc_items = [];
-    //! OF_LINE: lpf2hbp.of:314
-    let spine_items = [];
-    //! OF_LINE: lpf2hbp.of:315
-    //! OF_LINE: lpf2hbp.of:316
-    let track_idx = 1;
-    //! OF_LINE: lpf2hbp.of:317
-    for (let track of reading_order) {
-      //! OF_LINE: lpf2hbp.of:318
-      let track_url = "";
-      //! OF_LINE: lpf2hbp.of:319
-      let track_title = "";
-      //! OF_LINE: lpf2hbp.of:320
-      //! OF_LINE: lpf2hbp.of:321
-      if (await is_obj(track)) {
-        //! OF_LINE: lpf2hbp.of:322
-        track_url = "" + track["url"];
-        //! OF_LINE: lpf2hbp.of:323
-        if (track_url == "" || track_url == "null") {
-          //! OF_LINE: lpf2hbp.of:324
-          track_url = "" + track["href"];
-          //! OF_LINE: lpf2hbp.of:325
-        }
-        //! OF_LINE: lpf2hbp.of:326
-        if (track["title"] != null && track["title"] != "") {
-          //! OF_LINE: lpf2hbp.of:327
-          track_title = await clean_string(track["title"]);
-          //! OF_LINE: lpf2hbp.of:328
-        } else if (track["name"] != null && track["name"] != "") {
-          //! OF_LINE: lpf2hbp.of:329
-          track_title = await clean_string(track["name"]);
-          //! OF_LINE: lpf2hbp.of:330
-        }
-        //! OF_LINE: lpf2hbp.of:331
-      } else if (await is_str(track)) {
-        //! OF_LINE: lpf2hbp.of:332
-        track_url = "" + track;
-        //! OF_LINE: lpf2hbp.of:333
-      }
-      //! OF_LINE: lpf2hbp.of:334
-      //! OF_LINE: lpf2hbp.of:335
-      if (track_title == "") {
-        //! OF_LINE: lpf2hbp.of:336
-        track_title = "Track " + track_idx;
-        //! OF_LINE: lpf2hbp.of:337
-      }
-      //! OF_LINE: lpf2hbp.of:338
-      //! OF_LINE: lpf2hbp.of:339
-      let source_audio_path = extract_dir + "/" + track_url;
-      //! OF_LINE: lpf2hbp.of:340
-      if (!file_exists(source_audio_path)) {
-        //! OF_LINE: lpf2hbp.of:341
-        print("[WARNING] Source audio file not found: " + source_audio_path);
-        //! OF_LINE: lpf2hbp.of:342
-      }
-      //! OF_LINE: lpf2hbp.of:343
-      //! OF_LINE: lpf2hbp.of:344
-      //! OF_LINE: lpf2hbp.of:345
-      let num_padded = "" + track_idx;
-      //! OF_LINE: lpf2hbp.of:346
-      if (track_idx < 10) {
-        //! OF_LINE: lpf2hbp.of:347
-        num_padded = "00" + track_idx;
-        //! OF_LINE: lpf2hbp.of:348
-      } else if (track_idx < 100) {
-        //! OF_LINE: lpf2hbp.of:349
-        num_padded = "0" + track_idx;
-        //! OF_LINE: lpf2hbp.of:350
-      }
-      //! OF_LINE: lpf2hbp.of:351
-      let target_filename = "track_" + num_padded + ".mp4";
-      //! OF_LINE: lpf2hbp.of:352
-      let target_dest_path = hbp_dir + "/OPF/" + target_filename;
-      //! OF_LINE: lpf2hbp.of:353
-      //! OF_LINE: lpf2hbp.of:354
-      print("   [" + track_idx + "/" + len(reading_order) + "] Compressing: " + track_url + " -> " + target_filename + " (" + track_title + ")");
-      //! OF_LINE: lpf2hbp.of:355
-      //! OF_LINE: lpf2hbp.of:356
-      //! OF_LINE: lpf2hbp.of:357
-      let ffmpeg_cmd = "ffmpeg -y -v error -i '" + source_audio_path + "' -vn -c:a libopus -b:a " + bitrate + " -ac 1 -vbr on -application voip -movflags +faststart '" + target_dest_path + "'";
-      //! OF_LINE: lpf2hbp.of:358
-      let conv_res = await system(ffmpeg_cmd);
-      //! OF_LINE: lpf2hbp.of:359
-      //! OF_LINE: lpf2hbp.of:360
-      let is_mp4 = await ends_with(target_filename, ".mp4");
-      //! OF_LINE: lpf2hbp.of:361
-      let media_type = "audio/mpeg";
-      //! OF_LINE: lpf2hbp.of:362
-      if (is_mp4) {
-        //! OF_LINE: lpf2hbp.of:363
-        media_type = "audio/mp4";
-        //! OF_LINE: lpf2hbp.of:364
-      }
-      //! OF_LINE: lpf2hbp.of:365
-      //! OF_LINE: lpf2hbp.of:366
-      let item_id = "audio-" + num_padded;
-      //! OF_LINE: lpf2hbp.of:367
-      arraypush(items_manifest, '    <item id="' + item_id + '" href="' + target_filename + '" media-type="' + media_type + '"/>');
-      //! OF_LINE: lpf2hbp.of:368
-      arraypush(spine_items, '    <itemref idref="' + item_id + '"/>');
-      //! OF_LINE: lpf2hbp.of:369
-      arraypush(toc_items, '      <li><a href="' + target_filename + '">' + await escape_xml(track_title) + "</a></li>");
-      //! OF_LINE: lpf2hbp.of:370
-      //! OF_LINE: lpf2hbp.of:371
-      track_idx = track_idx + 1;
-      //! OF_LINE: lpf2hbp.of:372
-    }
-    //! OF_LINE: lpf2hbp.of:373
-    //! OF_LINE: lpf2hbp.of:374
-    //! OF_LINE: lpf2hbp.of:375
-    filewrite(hbp_dir + "/mimetype", "application/hbp+zip");
-    //! OF_LINE: lpf2hbp.of:376
-    //! OF_LINE: lpf2hbp.of:377
-    //! OF_LINE: lpf2hbp.of:378
-    let container_xml = '<?xml version="1.0" encoding="UTF-8"?>\n<container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container">\n    <rootfiles>\n        <rootfile full-path="OPF/content.opf" media-type="application/oebps-package+xml"/>\n    </rootfiles>\n</container>\n';
-    //! OF_LINE: lpf2hbp.of:384
-    filewrite(hbp_dir + "/META-INF/container.xml", container_xml);
-    //! OF_LINE: lpf2hbp.of:385
-    //! OF_LINE: lpf2hbp.of:386
-    //! OF_LINE: lpf2hbp.of:387
-    let dir_attr = "ltr";
-    //! OF_LINE: lpf2hbp.of:388
-    if (await is_rtl_lang(language)) {
-      //! OF_LINE: lpf2hbp.of:389
-      dir_attr = "rtl";
-      //! OF_LINE: lpf2hbp.of:390
-    }
-    //! OF_LINE: lpf2hbp.of:391
-    //! OF_LINE: lpf2hbp.of:392
-    let toc_title = "Table of Contents";
-    //! OF_LINE: lpf2hbp.of:393
-    if (dir_attr == "rtl") {
-      //! OF_LINE: lpf2hbp.of:394
-      toc_title = "\u05EA\u05D5\u05DB\u05DF \u05E2\u05E0\u05D9\u05D9\u05E0\u05D9\u05DD";
-      //! OF_LINE: lpf2hbp.of:395
-    }
-    //! OF_LINE: lpf2hbp.of:396
-    //! OF_LINE: lpf2hbp.of:397
-    let toc_xhtml = '<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE html>\n<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" dir="' + dir_attr + '" lang="' + language + '">\n<head>\n  <meta charset="utf-8" />\n  <title>' + await escape_xml(title) + '</title>\n</head>\n<body>\n  <nav epub:type="toc" id="toc">\n    <h1>' + await escape_xml(toc_title) + "</h1>\n    <ol>\n" + //! OF_LINE: lpf2hbp.of:408
-    arrayjoin(toc_items, "\n") + "\n    </ol>\n  </nav>\n</body>\n</html>\n";
-    //! OF_LINE: lpf2hbp.of:413
-    filewrite(hbp_dir + "/OPF/toc.xhtml", toc_xhtml);
-    //! OF_LINE: lpf2hbp.of:414
-    //! OF_LINE: lpf2hbp.of:415
-    //! OF_LINE: lpf2hbp.of:416
-    let manifest_xml_lines = [];
-    //! OF_LINE: lpf2hbp.of:417
-    arraypush(manifest_xml_lines, '    <item id="toc" href="toc.xhtml" media-type="application/xhtml+xml" properties="nav"/>');
-    //! OF_LINE: lpf2hbp.of:418
-    if (cover_dest_filename != "") {
-      //! OF_LINE: lpf2hbp.of:419
-      arraypush(manifest_xml_lines, '    <item id="cover-image" href="' + cover_dest_filename + '" media-type="' + cover_mime + '" properties="cover-image"/>');
-      //! OF_LINE: lpf2hbp.of:420
-    }
-    //! OF_LINE: lpf2hbp.of:421
-    for (let it of items_manifest) {
-      //! OF_LINE: lpf2hbp.of:422
-      arraypush(manifest_xml_lines, it);
-      //! OF_LINE: lpf2hbp.of:423
-    }
-    //! OF_LINE: lpf2hbp.of:424
-    //! OF_LINE: lpf2hbp.of:425
-    let effective_desc = description;
-    //! OF_LINE: lpf2hbp.of:426
-    if (effective_desc == "") {
-      //! OF_LINE: lpf2hbp.of:427
-      effective_desc = title;
-      //! OF_LINE: lpf2hbp.of:428
-    }
-    //! OF_LINE: lpf2hbp.of:429
-    //! OF_LINE: lpf2hbp.of:430
-    let content_opf = '<?xml version="1.0" encoding="UTF-8"?>\n<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="pub-id">\n  <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">\n    <dc:identifier id="pub-id">' + await escape_xml(book_id) + "</dc:identifier>\n    <dc:title>" + await escape_xml(title) + "</dc:title>\n    <dc:language>" + await escape_xml(language) + "</dc:language>\n    <dc:format>audio</dc:format>\n    <dc:description>" + await escape_xml(effective_desc) + "</dc:description>\n";
-    //! OF_LINE: lpf2hbp.of:438
-    //! OF_LINE: lpf2hbp.of:439
-    if (creator != "") {
-      //! OF_LINE: lpf2hbp.of:440
-      content_opf = content_opf + "    <dc:creator>" + await escape_xml(creator) + "</dc:creator>\n";
-      //! OF_LINE: lpf2hbp.of:441
-    }
-    //! OF_LINE: lpf2hbp.of:442
-    //! OF_LINE: lpf2hbp.of:443
-    //! OF_LINE: lpf2hbp.of:444
-    //! OF_LINE: lpf2hbp.of:445
-    if (cover_dest_filename != "") {
-      //! OF_LINE: lpf2hbp.of:446
-      content_opf = content_opf + '    <meta name="cover" content="cover-image"/>\n';
-      //! OF_LINE: lpf2hbp.of:447
-    }
-    //! OF_LINE: lpf2hbp.of:448
-    //! OF_LINE: lpf2hbp.of:449
-    content_opf = content_opf + '    <meta property="dcterms:modified">' + curr_time + "</meta>\n";
-    //! OF_LINE: lpf2hbp.of:450
-    content_opf = content_opf + "  </metadata>\n";
-    //! OF_LINE: lpf2hbp.of:451
-    content_opf = content_opf + "  <manifest>\n" + arrayjoin(manifest_xml_lines, "\n") + "\n  </manifest>\n";
-    //! OF_LINE: lpf2hbp.of:452
-    content_opf = content_opf + "  <spine>\n" + arrayjoin(spine_items, "\n") + "\n  </spine>\n";
-    //! OF_LINE: lpf2hbp.of:453
-    content_opf = content_opf + "</package>\n";
-    //! OF_LINE: lpf2hbp.of:454
-    //! OF_LINE: lpf2hbp.of:455
-    filewrite(hbp_dir + "/OPF/content.opf", content_opf);
-    //! OF_LINE: lpf2hbp.of:456
-    //! OF_LINE: lpf2hbp.of:457
-    //! OF_LINE: lpf2hbp.of:458
-    print("-> Packaging HBP archive...");
-    //! OF_LINE: lpf2hbp.of:459
-    if (file_exists(output_hbp)) {
-      //! OF_LINE: lpf2hbp.of:460
-      await system("rm -f '" + output_hbp + "'");
-      //! OF_LINE: lpf2hbp.of:461
-    }
-    //! OF_LINE: lpf2hbp.of:462
-    //! OF_LINE: lpf2hbp.of:463
-    let abs_output = strtrim(await system('realpath -m "' + output_hbp + '"'));
-    //! OF_LINE: lpf2hbp.of:464
-    let out_dir = strtrim(await system('dirname "' + abs_output + '"'));
-    //! OF_LINE: lpf2hbp.of:465
-    await system('mkdir -p "' + out_dir + '"');
-    //! OF_LINE: lpf2hbp.of:466
-    //! OF_LINE: lpf2hbp.of:467
-    let pack_cmd = "cd '" + hbp_dir + "' && zip -0 -X '" + abs_output + "' mimetype && zip -r -9 '" + abs_output + "' META-INF OPF";
-    //! OF_LINE: lpf2hbp.of:468
-    await system(pack_cmd);
-    //! OF_LINE: lpf2hbp.of:469
-    //! OF_LINE: lpf2hbp.of:470
-    //! OF_LINE: lpf2hbp.of:471
-    await system("rm -rf '" + temp_base + "'");
-    //! OF_LINE: lpf2hbp.of:472
-    //! OF_LINE: lpf2hbp.of:473
-    if (file_exists(output_hbp) || file_exists(abs_output)) {
-      //! OF_LINE: lpf2hbp.of:474
-      print("==================================================");
-      //! OF_LINE: lpf2hbp.of:475
-      print("Conversion completed successfully!");
-      //! OF_LINE: lpf2hbp.of:476
-      print("Created HBP package: " + output_hbp);
-      //! OF_LINE: lpf2hbp.of:477
-      print("You can now open and edit the book in hbpmaker.");
-      //! OF_LINE: lpf2hbp.of:478
-      print("==================================================");
-      //! OF_LINE: lpf2hbp.of:479
-      return 0;
-      //! OF_LINE: lpf2hbp.of:480
-    } else {
-      //! OF_LINE: lpf2hbp.of:481
-      print("[ERROR] Failed to create HBP archive.");
-      //! OF_LINE: lpf2hbp.of:482
-      return 1;
-      //! OF_LINE: lpf2hbp.of:483
-    }
-    //! OF_LINE: lpf2hbp.of:484
+    return (/* @__PURE__ */ new Date()).toISOString().replace(/\.\d{3}Z$/, "Z");
+    //! OF_LINE: lpf2hbp.of:78
+    //! OF_LINE: lpf2hbp.of:79
   } catch (err) {
     throw err;
   }
 }
-//! OF_LINE: lpf2hbp.of:485
-//! OF_LINE: lpf2hbp.of:486
-//! OF_LINE: lpf2hbp.of:488
+//! OF_LINE: lpf2hbp.of:80
+//! OF_LINE: lpf2hbp.of:81
+async function resolve_abs_path(p) {
+  try {
+    //! OF_LINE: lpf2hbp.of:82
+    //! OF_LINE: lpf2hbp.of:83
+    const path = require("path");
+    //! OF_LINE: lpf2hbp.of:84
+    return path.resolve(String(p));
+    //! OF_LINE: lpf2hbp.of:85
+    //! OF_LINE: lpf2hbp.of:86
+  } catch (err) {
+    throw err;
+  }
+}
+//! OF_LINE: lpf2hbp.of:87
+//! OF_LINE: lpf2hbp.of:88
+async function get_parent_dir(p) {
+  try {
+    //! OF_LINE: lpf2hbp.of:89
+    //! OF_LINE: lpf2hbp.of:90
+    const path = require("path");
+    //! OF_LINE: lpf2hbp.of:91
+    return path.dirname(String(p));
+    //! OF_LINE: lpf2hbp.of:92
+    //! OF_LINE: lpf2hbp.of:93
+  } catch (err) {
+    throw err;
+  }
+}
+//! OF_LINE: lpf2hbp.of:94
+//! OF_LINE: lpf2hbp.of:95
+async function get_temp_base_dir() {
+  try {
+    //! OF_LINE: lpf2hbp.of:96
+    //! OF_LINE: lpf2hbp.of:97
+    const os = require("os");
+    //! OF_LINE: lpf2hbp.of:98
+    const path = require("path");
+    //! OF_LINE: lpf2hbp.of:99
+    return path.join(os.tmpdir(), "lpf2hbp_" + Date.now());
+    //! OF_LINE: lpf2hbp.of:100
+    //! OF_LINE: lpf2hbp.of:101
+  } catch (err) {
+    throw err;
+  }
+}
+//! OF_LINE: lpf2hbp.of:102
+//! OF_LINE: lpf2hbp.of:103
+async function make_dir_p(dir_path) {
+  try {
+    //! OF_LINE: lpf2hbp.of:104
+    //! OF_LINE: lpf2hbp.of:105
+    const fs = require("fs");
+    //! OF_LINE: lpf2hbp.of:106
+    fs.mkdirSync(String(dir_path), { recursive: true });
+    //! OF_LINE: lpf2hbp.of:107
+    return true;
+    //! OF_LINE: lpf2hbp.of:108
+    //! OF_LINE: lpf2hbp.of:109
+  } catch (err) {
+    throw err;
+  }
+}
+//! OF_LINE: lpf2hbp.of:110
+//! OF_LINE: lpf2hbp.of:111
+async function remove_dir_all(dir_path) {
+  try {
+    //! OF_LINE: lpf2hbp.of:112
+    //! OF_LINE: lpf2hbp.of:113
+    const fs = require("fs");
+    //! OF_LINE: lpf2hbp.of:114
+    const p = String(dir_path);
+    //! OF_LINE: lpf2hbp.of:115
+    if (fs.existsSync(p)) {
+      //! OF_LINE: lpf2hbp.of:116
+      fs.rmSync(p, { recursive: true, force: true });
+      //! OF_LINE: lpf2hbp.of:117
+    }
+    //! OF_LINE: lpf2hbp.of:118
+    return true;
+    //! OF_LINE: lpf2hbp.of:119
+    //! OF_LINE: lpf2hbp.of:120
+  } catch (err) {
+    throw err;
+  }
+}
+//! OF_LINE: lpf2hbp.of:121
+//! OF_LINE: lpf2hbp.of:122
+async function copy_file_safe(src, dest) {
+  try {
+    //! OF_LINE: lpf2hbp.of:123
+    //! OF_LINE: lpf2hbp.of:124
+    const fs = require("fs");
+    //! OF_LINE: lpf2hbp.of:125
+    fs.copyFileSync(String(src), String(dest));
+    //! OF_LINE: lpf2hbp.of:126
+    return true;
+    //! OF_LINE: lpf2hbp.of:127
+    //! OF_LINE: lpf2hbp.of:128
+  } catch (err) {
+    throw err;
+  }
+}
+//! OF_LINE: lpf2hbp.of:129
+//! OF_LINE: lpf2hbp.of:130
+async function is_windows_os() {
+  try {
+    //! OF_LINE: lpf2hbp.of:131
+    //! OF_LINE: lpf2hbp.of:132
+    return process.platform === "win32";
+    //! OF_LINE: lpf2hbp.of:133
+    //! OF_LINE: lpf2hbp.of:134
+  } catch (err) {
+    throw err;
+  }
+}
+//! OF_LINE: lpf2hbp.of:135
+//! OF_LINE: lpf2hbp.of:136
+async function extract_lpf_archive(archive_path, dest_dir) {
+  try {
+    //! OF_LINE: lpf2hbp.of:137
+    if (await is_windows_os()) {
+      //! OF_LINE: lpf2hbp.of:138
+      await system('tar -xf "' + archive_path + '" -C "' + dest_dir + '"');
+      //! OF_LINE: lpf2hbp.of:139
+    } else {
+      //! OF_LINE: lpf2hbp.of:140
+      await system('unzip -q -o "' + archive_path + '" -d "' + dest_dir + '"');
+      //! OF_LINE: lpf2hbp.of:141
+    }
+    //! OF_LINE: lpf2hbp.of:142
+  } catch (err) {
+    throw err;
+  }
+}
+//! OF_LINE: lpf2hbp.of:143
+//! OF_LINE: lpf2hbp.of:144
+async function pack_hbp_archive(hbp_dir, abs_output) {
+  try {
+    //! OF_LINE: lpf2hbp.of:145
+    if (await is_windows_os()) {
+      //! OF_LINE: lpf2hbp.of:146
+      let has_zip = false;
+      //! OF_LINE: lpf2hbp.of:147
+      //! OF_LINE: lpf2hbp.of:148
+      const { execSync } = require("child_process");
+      //! OF_LINE: lpf2hbp.of:149
+      try {
+        //! OF_LINE: lpf2hbp.of:150
+        execSync("where zip", { stdio: "ignore" });
+        //! OF_LINE: lpf2hbp.of:151
+        has_zip = true;
+        //! OF_LINE: lpf2hbp.of:152
+      } catch (e) {
+        //! OF_LINE: lpf2hbp.of:153
+        has_zip = false;
+        //! OF_LINE: lpf2hbp.of:154
+      }
+      //! OF_LINE: lpf2hbp.of:155
+      //! OF_LINE: lpf2hbp.of:156
+      if (has_zip) {
+        //! OF_LINE: lpf2hbp.of:157
+        await system('cd /d "' + hbp_dir + '" && zip -0 -X "' + abs_output + '" mimetype && zip -r -9 "' + abs_output + '" META-INF OPF');
+        //! OF_LINE: lpf2hbp.of:158
+      } else {
+        //! OF_LINE: lpf2hbp.of:159
+        await system('tar -a -c -f "' + abs_output + '" -C "' + hbp_dir + '" mimetype META-INF OPF');
+        //! OF_LINE: lpf2hbp.of:160
+      }
+      //! OF_LINE: lpf2hbp.of:161
+    } else {
+      //! OF_LINE: lpf2hbp.of:162
+      await system('cd "' + hbp_dir + '" && zip -0 -X "' + abs_output + '" mimetype && zip -r -9 "' + abs_output + '" META-INF OPF');
+      //! OF_LINE: lpf2hbp.of:163
+    }
+    //! OF_LINE: lpf2hbp.of:164
+  } catch (err) {
+    throw err;
+  }
+}
+//! OF_LINE: lpf2hbp.of:165
+//! OF_LINE: lpf2hbp.of:166
+async function run_conversion() {
+  try {
+    //! OF_LINE: lpf2hbp.of:167
+    let cli_args = args;
+    //! OF_LINE: lpf2hbp.of:168
+    if (cli_args == null || len(cli_args) == 0) {
+      //! OF_LINE: lpf2hbp.of:169
+      await print_usage();
+      //! OF_LINE: lpf2hbp.of:170
+      return 1;
+      //! OF_LINE: lpf2hbp.of:171
+    }
+    //! OF_LINE: lpf2hbp.of:172
+    //! OF_LINE: lpf2hbp.of:173
+    let input_lpf = "";
+    //! OF_LINE: lpf2hbp.of:174
+    let output_hbp = "";
+    //! OF_LINE: lpf2hbp.of:175
+    let bitrate = "8k";
+    //! OF_LINE: lpf2hbp.of:176
+    //! OF_LINE: lpf2hbp.of:177
+    let i = 0;
+    //! OF_LINE: lpf2hbp.of:178
+    for (i = 0; i < len(cli_args); i = i + 1) {
+      //! OF_LINE: lpf2hbp.of:179
+      let arg = cli_args[i];
+      //! OF_LINE: lpf2hbp.of:180
+      if (arg == "--help" || arg == "-h") {
+        //! OF_LINE: lpf2hbp.of:181
+        await print_usage();
+        //! OF_LINE: lpf2hbp.of:182
+        return 0;
+        //! OF_LINE: lpf2hbp.of:183
+      }
+      //! OF_LINE: lpf2hbp.of:184
+      if (arg == "--bitrate" && i + 1 < len(cli_args)) {
+        //! OF_LINE: lpf2hbp.of:185
+        i = i + 1;
+        //! OF_LINE: lpf2hbp.of:186
+        bitrate = cli_args[i];
+        //! OF_LINE: lpf2hbp.of:187
+      } else if (input_lpf == "") {
+        //! OF_LINE: lpf2hbp.of:188
+        input_lpf = arg;
+        //! OF_LINE: lpf2hbp.of:189
+      } else if (output_hbp == "") {
+        //! OF_LINE: lpf2hbp.of:190
+        output_hbp = arg;
+        //! OF_LINE: lpf2hbp.of:191
+      }
+      //! OF_LINE: lpf2hbp.of:192
+    }
+    //! OF_LINE: lpf2hbp.of:193
+    //! OF_LINE: lpf2hbp.of:194
+    if (input_lpf == "") {
+      //! OF_LINE: lpf2hbp.of:195
+      print("[ERROR] No input .lpf file specified.");
+      //! OF_LINE: lpf2hbp.of:196
+      await print_usage();
+      //! OF_LINE: lpf2hbp.of:197
+      return 1;
+      //! OF_LINE: lpf2hbp.of:198
+    }
+    //! OF_LINE: lpf2hbp.of:199
+    //! OF_LINE: lpf2hbp.of:200
+    if (!file_exists(input_lpf)) {
+      //! OF_LINE: lpf2hbp.of:201
+      print("[ERROR] Input file does not exist: " + input_lpf);
+      //! OF_LINE: lpf2hbp.of:202
+      return 1;
+      //! OF_LINE: lpf2hbp.of:203
+    }
+    //! OF_LINE: lpf2hbp.of:204
+    //! OF_LINE: lpf2hbp.of:205
+    //! OF_LINE: lpf2hbp.of:206
+    if (output_hbp == "") {
+      //! OF_LINE: lpf2hbp.of:207
+      if (await ends_with(input_lpf, ".lpf")) {
+        //! OF_LINE: lpf2hbp.of:208
+        output_hbp = strsub(input_lpf, 0, len(input_lpf) - 4) + ".hbp";
+        //! OF_LINE: lpf2hbp.of:209
+      } else if (await ends_with(input_lpf, ".zip")) {
+        //! OF_LINE: lpf2hbp.of:210
+        output_hbp = strsub(input_lpf, 0, len(input_lpf) - 4) + ".hbp";
+        //! OF_LINE: lpf2hbp.of:211
+      } else {
+        //! OF_LINE: lpf2hbp.of:212
+        output_hbp = input_lpf + ".hbp";
+        //! OF_LINE: lpf2hbp.of:213
+      }
+      //! OF_LINE: lpf2hbp.of:214
+    }
+    //! OF_LINE: lpf2hbp.of:215
+    //! OF_LINE: lpf2hbp.of:216
+    print("==================================================");
+    //! OF_LINE: lpf2hbp.of:217
+    print("Starting LPF to HBP conversion:");
+    //! OF_LINE: lpf2hbp.of:218
+    print("Input file:         " + input_lpf);
+    //! OF_LINE: lpf2hbp.of:219
+    print("Output file:        " + output_hbp);
+    //! OF_LINE: lpf2hbp.of:220
+    print("Opus audio bitrate: " + bitrate);
+    //! OF_LINE: lpf2hbp.of:221
+    print("==================================================");
+    //! OF_LINE: lpf2hbp.of:222
+    //! OF_LINE: lpf2hbp.of:223
+    //! OF_LINE: lpf2hbp.of:224
+    let temp_base = await get_temp_base_dir();
+    //! OF_LINE: lpf2hbp.of:225
+    let extract_dir = temp_base + "/extracted";
+    //! OF_LINE: lpf2hbp.of:226
+    let hbp_dir = temp_base + "/hbp";
+    //! OF_LINE: lpf2hbp.of:227
+    //! OF_LINE: lpf2hbp.of:228
+    await make_dir_p(extract_dir);
+    //! OF_LINE: lpf2hbp.of:229
+    await make_dir_p(hbp_dir + "/META-INF");
+    //! OF_LINE: lpf2hbp.of:230
+    await make_dir_p(hbp_dir + "/OPF");
+    //! OF_LINE: lpf2hbp.of:231
+    //! OF_LINE: lpf2hbp.of:232
+    //! OF_LINE: lpf2hbp.of:233
+    print("-> Extracting LPF archive...");
+    //! OF_LINE: lpf2hbp.of:234
+    await extract_lpf_archive(input_lpf, extract_dir);
+    //! OF_LINE: lpf2hbp.of:235
+    //! OF_LINE: lpf2hbp.of:236
+    //! OF_LINE: lpf2hbp.of:237
+    let manifest_path = "";
+    //! OF_LINE: lpf2hbp.of:238
+    if (file_exists(extract_dir + "/publication.json")) {
+      //! OF_LINE: lpf2hbp.of:239
+      manifest_path = extract_dir + "/publication.json";
+      //! OF_LINE: lpf2hbp.of:240
+    } else if (file_exists(extract_dir + "/manifest.json")) {
+      //! OF_LINE: lpf2hbp.of:241
+      manifest_path = extract_dir + "/manifest.json";
+      //! OF_LINE: lpf2hbp.of:242
+    } else if (file_exists(extract_dir + "/index.json")) {
+      //! OF_LINE: lpf2hbp.of:243
+      manifest_path = extract_dir + "/index.json";
+      //! OF_LINE: lpf2hbp.of:244
+    }
+    //! OF_LINE: lpf2hbp.of:245
+    //! OF_LINE: lpf2hbp.of:246
+    if (manifest_path == "") {
+      //! OF_LINE: lpf2hbp.of:247
+      print("[ERROR] No publication.json or manifest.json found in the LPF archive!");
+      //! OF_LINE: lpf2hbp.of:248
+      await remove_dir_all(temp_base);
+      //! OF_LINE: lpf2hbp.of:249
+      return 1;
+      //! OF_LINE: lpf2hbp.of:250
+    }
+    //! OF_LINE: lpf2hbp.of:251
+    //! OF_LINE: lpf2hbp.of:252
+    let manifest_str = fileread(manifest_path);
+    //! OF_LINE: lpf2hbp.of:253
+    if (manifest_str == "") {
+      //! OF_LINE: lpf2hbp.of:254
+      print("[ERROR] Manifest file is empty!");
+      //! OF_LINE: lpf2hbp.of:255
+      await remove_dir_all(temp_base);
+      //! OF_LINE: lpf2hbp.of:256
+      return 1;
+      //! OF_LINE: lpf2hbp.of:257
+    }
+    //! OF_LINE: lpf2hbp.of:258
+    //! OF_LINE: lpf2hbp.of:259
+    let manifest = jsonparse(manifest_str);
+    //! OF_LINE: lpf2hbp.of:260
+    if (manifest == null) {
+      //! OF_LINE: lpf2hbp.of:261
+      print("[ERROR] Failed to parse manifest JSON.");
+      //! OF_LINE: lpf2hbp.of:262
+      await remove_dir_all(temp_base);
+      //! OF_LINE: lpf2hbp.of:263
+      return 1;
+      //! OF_LINE: lpf2hbp.of:264
+    }
+    //! OF_LINE: lpf2hbp.of:265
+    //! OF_LINE: lpf2hbp.of:266
+    //! OF_LINE: lpf2hbp.of:267
+    //! OF_LINE: lpf2hbp.of:268
+    let title = "Untitled Audiobook";
+    //! OF_LINE: lpf2hbp.of:269
+    if (manifest["name"] != null && manifest["name"] != "") {
+      //! OF_LINE: lpf2hbp.of:270
+      title = await clean_string(manifest["name"]);
+      //! OF_LINE: lpf2hbp.of:271
+    } else if (manifest["title"] != null && manifest["title"] != "") {
+      //! OF_LINE: lpf2hbp.of:272
+      title = await clean_string(manifest["title"]);
+      //! OF_LINE: lpf2hbp.of:273
+    }
+    //! OF_LINE: lpf2hbp.of:274
+    //! OF_LINE: lpf2hbp.of:275
+    //! OF_LINE: lpf2hbp.of:276
+    let creator = "";
+    //! OF_LINE: lpf2hbp.of:277
+    if (manifest["author"] != null) {
+      //! OF_LINE: lpf2hbp.of:278
+      if (await is_arr(manifest["author"])) {
+        //! OF_LINE: lpf2hbp.of:279
+        let authors = manifest["author"];
+        //! OF_LINE: lpf2hbp.of:280
+        let a_list = [];
+        //! OF_LINE: lpf2hbp.of:281
+        for (let a of authors) {
+          //! OF_LINE: lpf2hbp.of:282
+          if (await is_obj(a) && a["name"] != null) {
+            //! OF_LINE: lpf2hbp.of:283
+            arraypush(a_list, await clean_string(a["name"]));
+            //! OF_LINE: lpf2hbp.of:284
+          } else if (await is_str(a)) {
+            //! OF_LINE: lpf2hbp.of:285
+            arraypush(a_list, await clean_string(a));
+            //! OF_LINE: lpf2hbp.of:286
+          }
+          //! OF_LINE: lpf2hbp.of:287
+        }
+        //! OF_LINE: lpf2hbp.of:288
+        creator = arrayjoin(a_list, ", ");
+        //! OF_LINE: lpf2hbp.of:289
+      } else if (await is_obj(manifest["author"]) && manifest["author"]["name"] != null) {
+        //! OF_LINE: lpf2hbp.of:290
+        creator = await clean_string(manifest["author"]["name"]);
+        //! OF_LINE: lpf2hbp.of:291
+      } else if (await is_str(manifest["author"])) {
+        //! OF_LINE: lpf2hbp.of:292
+        creator = await clean_string(manifest["author"]);
+        //! OF_LINE: lpf2hbp.of:293
+      }
+      //! OF_LINE: lpf2hbp.of:294
+    }
+    //! OF_LINE: lpf2hbp.of:295
+    if (creator == "" && manifest["readBy"] != null) {
+      //! OF_LINE: lpf2hbp.of:296
+      if (await is_obj(manifest["readBy"]) && manifest["readBy"]["name"] != null) {
+        //! OF_LINE: lpf2hbp.of:297
+        creator = await clean_string(manifest["readBy"]["name"]);
+        //! OF_LINE: lpf2hbp.of:298
+      } else if (await is_str(manifest["readBy"])) {
+        //! OF_LINE: lpf2hbp.of:299
+        creator = await clean_string(manifest["readBy"]);
+        //! OF_LINE: lpf2hbp.of:300
+      }
+      //! OF_LINE: lpf2hbp.of:301
+    }
+    //! OF_LINE: lpf2hbp.of:302
+    //! OF_LINE: lpf2hbp.of:303
+    //! OF_LINE: lpf2hbp.of:304
+    let language = "en";
+    //! OF_LINE: lpf2hbp.of:305
+    if (manifest["inLanguage"] != null && manifest["inLanguage"] != "") {
+      //! OF_LINE: lpf2hbp.of:306
+      language = await clean_string(manifest["inLanguage"]);
+      //! OF_LINE: lpf2hbp.of:307
+    }
+    //! OF_LINE: lpf2hbp.of:308
+    //! OF_LINE: lpf2hbp.of:309
+    //! OF_LINE: lpf2hbp.of:310
+    let description = "";
+    //! OF_LINE: lpf2hbp.of:311
+    if (manifest["description"] != null && manifest["description"] != "") {
+      //! OF_LINE: lpf2hbp.of:312
+      description = await clean_string(manifest["description"]);
+      //! OF_LINE: lpf2hbp.of:313
+    }
+    //! OF_LINE: lpf2hbp.of:314
+    //! OF_LINE: lpf2hbp.of:315
+    //! OF_LINE: lpf2hbp.of:316
+    let book_id = "";
+    //! OF_LINE: lpf2hbp.of:317
+    if (manifest["id"] != null && manifest["id"] != "") {
+      //! OF_LINE: lpf2hbp.of:318
+      book_id = await clean_string(manifest["id"]);
+      //! OF_LINE: lpf2hbp.of:319
+    } else if (manifest["identifier"] != null && manifest["identifier"] != "") {
+      //! OF_LINE: lpf2hbp.of:320
+      book_id = await clean_string(manifest["identifier"]);
+      //! OF_LINE: lpf2hbp.of:321
+    } else {
+      //! OF_LINE: lpf2hbp.of:322
+      book_id = "urn:uuid:hbp-" + curr_time;
+      //! OF_LINE: lpf2hbp.of:323
+    }
+    //! OF_LINE: lpf2hbp.of:324
+    //! OF_LINE: lpf2hbp.of:325
+    print("-> Extracted metadata:");
+    //! OF_LINE: lpf2hbp.of:326
+    print("   Title:           " + title);
+    //! OF_LINE: lpf2hbp.of:327
+    print("   Author/Narrator: " + creator);
+    //! OF_LINE: lpf2hbp.of:328
+    print("   Language:        " + language);
+    //! OF_LINE: lpf2hbp.of:329
+    print("   Identifier:      " + book_id);
+    //! OF_LINE: lpf2hbp.of:330
+    if (description != "") {
+      //! OF_LINE: lpf2hbp.of:331
+      let desc_preview = description;
+      //! OF_LINE: lpf2hbp.of:332
+      if (len(desc_preview) > 80) {
+        //! OF_LINE: lpf2hbp.of:333
+        desc_preview = strsub(desc_preview, 0, 80) + "...";
+        //! OF_LINE: lpf2hbp.of:334
+      }
+      //! OF_LINE: lpf2hbp.of:335
+      print("   Description:     " + desc_preview);
+      //! OF_LINE: lpf2hbp.of:336
+    }
+    //! OF_LINE: lpf2hbp.of:337
+    //! OF_LINE: lpf2hbp.of:338
+    //! OF_LINE: lpf2hbp.of:339
+    let cover_file = "";
+    //! OF_LINE: lpf2hbp.of:340
+    let cover_dest_filename = "";
+    //! OF_LINE: lpf2hbp.of:341
+    let cover_mime = "";
+    //! OF_LINE: lpf2hbp.of:342
+    if (manifest["resources"] != null && await is_arr(manifest["resources"])) {
+      //! OF_LINE: lpf2hbp.of:343
+      for (let res of manifest["resources"]) {
+        //! OF_LINE: lpf2hbp.of:344
+        let rel = "" + res["rel"];
+        //! OF_LINE: lpf2hbp.of:345
+        let url = "" + res["url"];
+        //! OF_LINE: lpf2hbp.of:346
+        if (url == "") {
+          //! OF_LINE: lpf2hbp.of:347
+          url = "" + res["href"];
+          //! OF_LINE: lpf2hbp.of:348
+        }
+        //! OF_LINE: lpf2hbp.of:349
+        if (rel == "cover" || await contains(url, "cover")) {
+          //! OF_LINE: lpf2hbp.of:350
+          if (file_exists(extract_dir + "/" + url)) {
+            //! OF_LINE: lpf2hbp.of:351
+            cover_file = url;
+            //! OF_LINE: lpf2hbp.of:352
+            cover_mime = "" + res["encodingFormat"];
+            //! OF_LINE: lpf2hbp.of:353
+            if (cover_mime == "" || cover_mime == "null") {
+              //! OF_LINE: lpf2hbp.of:354
+              cover_mime = "" + res["type"];
+              //! OF_LINE: lpf2hbp.of:355
+            }
+            //! OF_LINE: lpf2hbp.of:356
+            break;
+            //! OF_LINE: lpf2hbp.of:357
+          }
+          //! OF_LINE: lpf2hbp.of:358
+        }
+        //! OF_LINE: lpf2hbp.of:359
+      }
+      //! OF_LINE: lpf2hbp.of:360
+    }
+    //! OF_LINE: lpf2hbp.of:361
+    //! OF_LINE: lpf2hbp.of:362
+    //! OF_LINE: lpf2hbp.of:363
+    if (cover_file == "") {
+      //! OF_LINE: lpf2hbp.of:364
+      if (file_exists(extract_dir + "/cover.jpg")) {
+        //! OF_LINE: lpf2hbp.of:365
+        cover_file = "cover.jpg";
+        //! OF_LINE: lpf2hbp.of:366
+        cover_mime = "image/jpeg";
+        //! OF_LINE: lpf2hbp.of:367
+      } else if (file_exists(extract_dir + "/cover.png")) {
+        //! OF_LINE: lpf2hbp.of:368
+        cover_file = "cover.png";
+        //! OF_LINE: lpf2hbp.of:369
+        cover_mime = "image/png";
+        //! OF_LINE: lpf2hbp.of:370
+      }
+      //! OF_LINE: lpf2hbp.of:371
+    }
+    //! OF_LINE: lpf2hbp.of:372
+    //! OF_LINE: lpf2hbp.of:373
+    if (cover_file != "") {
+      //! OF_LINE: lpf2hbp.of:374
+      let ext = "jpg";
+      //! OF_LINE: lpf2hbp.of:375
+      if (await ends_with(cover_file, ".png")) {
+        //! OF_LINE: lpf2hbp.of:376
+        ext = "png";
+        //! OF_LINE: lpf2hbp.of:377
+        if (cover_mime == "") {
+          //! OF_LINE: lpf2hbp.of:378
+          cover_mime = "image/png";
+          //! OF_LINE: lpf2hbp.of:378
+        }
+        //! OF_LINE: lpf2hbp.of:378
+      } else if (cover_mime == "") {
+        //! OF_LINE: lpf2hbp.of:379
+        cover_mime = "image/jpeg";
+        //! OF_LINE: lpf2hbp.of:380
+      }
+      //! OF_LINE: lpf2hbp.of:381
+      cover_dest_filename = "cover." + ext;
+      //! OF_LINE: lpf2hbp.of:382
+      await copy_file_safe(extract_dir + "/" + cover_file, hbp_dir + "/OPF/" + cover_dest_filename);
+      //! OF_LINE: lpf2hbp.of:383
+      print("-> Found and copied cover image: " + cover_dest_filename);
+      //! OF_LINE: lpf2hbp.of:384
+    }
+    //! OF_LINE: lpf2hbp.of:385
+    //! OF_LINE: lpf2hbp.of:386
+    //! OF_LINE: lpf2hbp.of:387
+    let reading_order = [];
+    //! OF_LINE: lpf2hbp.of:388
+    if (manifest["readingOrder"] != null && await is_arr(manifest["readingOrder"])) {
+      //! OF_LINE: lpf2hbp.of:389
+      reading_order = manifest["readingOrder"];
+      //! OF_LINE: lpf2hbp.of:390
+    } else if (manifest["spine"] != null && await is_arr(manifest["spine"])) {
+      //! OF_LINE: lpf2hbp.of:391
+      reading_order = manifest["spine"];
+      //! OF_LINE: lpf2hbp.of:392
+    }
+    //! OF_LINE: lpf2hbp.of:393
+    //! OF_LINE: lpf2hbp.of:394
+    if (len(reading_order) == 0) {
+      //! OF_LINE: lpf2hbp.of:395
+      print("[ERROR] readingOrder list in manifest is empty!");
+      //! OF_LINE: lpf2hbp.of:396
+      await remove_dir_all(temp_base);
+      //! OF_LINE: lpf2hbp.of:397
+      return 1;
+      //! OF_LINE: lpf2hbp.of:398
+    }
+    //! OF_LINE: lpf2hbp.of:399
+    //! OF_LINE: lpf2hbp.of:400
+    print("-> Found " + len(reading_order) + " audio track(s) in readingOrder for conversion and compression");
+    //! OF_LINE: lpf2hbp.of:401
+    //! OF_LINE: lpf2hbp.of:402
+    //! OF_LINE: lpf2hbp.of:403
+    let items_manifest = [];
+    //! OF_LINE: lpf2hbp.of:404
+    let toc_items = [];
+    //! OF_LINE: lpf2hbp.of:405
+    let spine_items = [];
+    //! OF_LINE: lpf2hbp.of:406
+    //! OF_LINE: lpf2hbp.of:407
+    let track_idx = 1;
+    //! OF_LINE: lpf2hbp.of:408
+    for (let track of reading_order) {
+      //! OF_LINE: lpf2hbp.of:409
+      let track_url = "";
+      //! OF_LINE: lpf2hbp.of:410
+      let track_title = "";
+      //! OF_LINE: lpf2hbp.of:411
+      //! OF_LINE: lpf2hbp.of:412
+      if (await is_obj(track)) {
+        //! OF_LINE: lpf2hbp.of:413
+        track_url = "" + track["url"];
+        //! OF_LINE: lpf2hbp.of:414
+        if (track_url == "" || track_url == "null") {
+          //! OF_LINE: lpf2hbp.of:415
+          track_url = "" + track["href"];
+          //! OF_LINE: lpf2hbp.of:416
+        }
+        //! OF_LINE: lpf2hbp.of:417
+        if (track["title"] != null && track["title"] != "") {
+          //! OF_LINE: lpf2hbp.of:418
+          track_title = await clean_string(track["title"]);
+          //! OF_LINE: lpf2hbp.of:419
+        } else if (track["name"] != null && track["name"] != "") {
+          //! OF_LINE: lpf2hbp.of:420
+          track_title = await clean_string(track["name"]);
+          //! OF_LINE: lpf2hbp.of:421
+        }
+        //! OF_LINE: lpf2hbp.of:422
+      } else if (await is_str(track)) {
+        //! OF_LINE: lpf2hbp.of:423
+        track_url = "" + track;
+        //! OF_LINE: lpf2hbp.of:424
+      }
+      //! OF_LINE: lpf2hbp.of:425
+      //! OF_LINE: lpf2hbp.of:426
+      if (track_title == "") {
+        //! OF_LINE: lpf2hbp.of:427
+        track_title = "Track " + track_idx;
+        //! OF_LINE: lpf2hbp.of:428
+      }
+      //! OF_LINE: lpf2hbp.of:429
+      //! OF_LINE: lpf2hbp.of:430
+      let source_audio_path = extract_dir + "/" + track_url;
+      //! OF_LINE: lpf2hbp.of:431
+      if (!file_exists(source_audio_path)) {
+        //! OF_LINE: lpf2hbp.of:432
+        print("[WARNING] Source audio file not found: " + source_audio_path);
+        //! OF_LINE: lpf2hbp.of:433
+      }
+      //! OF_LINE: lpf2hbp.of:434
+      //! OF_LINE: lpf2hbp.of:435
+      //! OF_LINE: lpf2hbp.of:436
+      let num_padded = "" + track_idx;
+      //! OF_LINE: lpf2hbp.of:437
+      if (track_idx < 10) {
+        //! OF_LINE: lpf2hbp.of:438
+        num_padded = "00" + track_idx;
+        //! OF_LINE: lpf2hbp.of:439
+      } else if (track_idx < 100) {
+        //! OF_LINE: lpf2hbp.of:440
+        num_padded = "0" + track_idx;
+        //! OF_LINE: lpf2hbp.of:441
+      }
+      //! OF_LINE: lpf2hbp.of:442
+      let target_filename = "track_" + num_padded + ".mp4";
+      //! OF_LINE: lpf2hbp.of:443
+      let target_dest_path = hbp_dir + "/OPF/" + target_filename;
+      //! OF_LINE: lpf2hbp.of:444
+      //! OF_LINE: lpf2hbp.of:445
+      print("   [" + track_idx + "/" + len(reading_order) + "] Compressing: " + track_url + " -> " + target_filename + " (" + track_title + ")");
+      //! OF_LINE: lpf2hbp.of:446
+      //! OF_LINE: lpf2hbp.of:447
+      //! OF_LINE: lpf2hbp.of:448
+      let ffmpeg_cmd = "ffmpeg -y -v error -i '" + source_audio_path + "' -vn -c:a libopus -b:a " + bitrate + " -ac 1 -vbr on -application voip -movflags +faststart '" + target_dest_path + "'";
+      //! OF_LINE: lpf2hbp.of:449
+      let conv_res = await system(ffmpeg_cmd);
+      //! OF_LINE: lpf2hbp.of:450
+      //! OF_LINE: lpf2hbp.of:451
+      let is_mp4 = await ends_with(target_filename, ".mp4");
+      //! OF_LINE: lpf2hbp.of:452
+      let media_type = "audio/mpeg";
+      //! OF_LINE: lpf2hbp.of:453
+      if (is_mp4) {
+        //! OF_LINE: lpf2hbp.of:454
+        media_type = "audio/mp4";
+        //! OF_LINE: lpf2hbp.of:455
+      }
+      //! OF_LINE: lpf2hbp.of:456
+      //! OF_LINE: lpf2hbp.of:457
+      let item_id = "audio-" + num_padded;
+      //! OF_LINE: lpf2hbp.of:458
+      arraypush(items_manifest, '    <item id="' + item_id + '" href="' + target_filename + '" media-type="' + media_type + '"/>');
+      //! OF_LINE: lpf2hbp.of:459
+      arraypush(spine_items, '    <itemref idref="' + item_id + '"/>');
+      //! OF_LINE: lpf2hbp.of:460
+      arraypush(toc_items, '      <li><a href="' + target_filename + '">' + await escape_xml(track_title) + "</a></li>");
+      //! OF_LINE: lpf2hbp.of:461
+      //! OF_LINE: lpf2hbp.of:462
+      track_idx = track_idx + 1;
+      //! OF_LINE: lpf2hbp.of:463
+    }
+    //! OF_LINE: lpf2hbp.of:464
+    //! OF_LINE: lpf2hbp.of:465
+    //! OF_LINE: lpf2hbp.of:466
+    filewrite(hbp_dir + "/mimetype", "application/hbp+zip");
+    //! OF_LINE: lpf2hbp.of:467
+    //! OF_LINE: lpf2hbp.of:468
+    //! OF_LINE: lpf2hbp.of:469
+    let container_xml = '<?xml version="1.0" encoding="UTF-8"?>\n<container version="1.0" xmlns="urn:oasis:names:tc:opendocument:xmlns:container">\n    <rootfiles>\n        <rootfile full-path="OPF/content.opf" media-type="application/oebps-package+xml"/>\n    </rootfiles>\n</container>\n';
+    //! OF_LINE: lpf2hbp.of:475
+    filewrite(hbp_dir + "/META-INF/container.xml", container_xml);
+    //! OF_LINE: lpf2hbp.of:476
+    //! OF_LINE: lpf2hbp.of:477
+    //! OF_LINE: lpf2hbp.of:478
+    let dir_attr = "ltr";
+    //! OF_LINE: lpf2hbp.of:479
+    if (await is_rtl_lang(language)) {
+      //! OF_LINE: lpf2hbp.of:480
+      dir_attr = "rtl";
+      //! OF_LINE: lpf2hbp.of:481
+    }
+    //! OF_LINE: lpf2hbp.of:482
+    //! OF_LINE: lpf2hbp.of:483
+    let toc_title = "Table of Contents";
+    //! OF_LINE: lpf2hbp.of:484
+    if (dir_attr == "rtl") {
+      //! OF_LINE: lpf2hbp.of:485
+      toc_title = "\u05EA\u05D5\u05DB\u05DF \u05E2\u05E0\u05D9\u05D9\u05E0\u05D9\u05DD";
+      //! OF_LINE: lpf2hbp.of:486
+    }
+    //! OF_LINE: lpf2hbp.of:487
+    //! OF_LINE: lpf2hbp.of:488
+    let toc_xhtml = '<?xml version="1.0" encoding="UTF-8"?>\n<!DOCTYPE html>\n<html xmlns="http://www.w3.org/1999/xhtml" xmlns:epub="http://www.idpf.org/2007/ops" dir="' + dir_attr + '" lang="' + language + '">\n<head>\n  <meta charset="utf-8" />\n  <title>' + await escape_xml(title) + '</title>\n</head>\n<body>\n  <nav epub:type="toc" id="toc">\n    <h1>' + await escape_xml(toc_title) + "</h1>\n    <ol>\n" + //! OF_LINE: lpf2hbp.of:499
+    arrayjoin(toc_items, "\n") + "\n    </ol>\n  </nav>\n</body>\n</html>\n";
+    //! OF_LINE: lpf2hbp.of:504
+    filewrite(hbp_dir + "/OPF/toc.xhtml", toc_xhtml);
+    //! OF_LINE: lpf2hbp.of:505
+    //! OF_LINE: lpf2hbp.of:506
+    //! OF_LINE: lpf2hbp.of:507
+    let manifest_xml_lines = [];
+    //! OF_LINE: lpf2hbp.of:508
+    arraypush(manifest_xml_lines, '    <item id="toc" href="toc.xhtml" media-type="application/xhtml+xml" properties="nav"/>');
+    //! OF_LINE: lpf2hbp.of:509
+    if (cover_dest_filename != "") {
+      //! OF_LINE: lpf2hbp.of:510
+      arraypush(manifest_xml_lines, '    <item id="cover-image" href="' + cover_dest_filename + '" media-type="' + cover_mime + '" properties="cover-image"/>');
+      //! OF_LINE: lpf2hbp.of:511
+    }
+    //! OF_LINE: lpf2hbp.of:512
+    for (let it of items_manifest) {
+      //! OF_LINE: lpf2hbp.of:513
+      arraypush(manifest_xml_lines, it);
+      //! OF_LINE: lpf2hbp.of:514
+    }
+    //! OF_LINE: lpf2hbp.of:515
+    //! OF_LINE: lpf2hbp.of:516
+    let effective_desc = description;
+    //! OF_LINE: lpf2hbp.of:517
+    if (effective_desc == "") {
+      //! OF_LINE: lpf2hbp.of:518
+      effective_desc = title;
+      //! OF_LINE: lpf2hbp.of:519
+    }
+    //! OF_LINE: lpf2hbp.of:520
+    //! OF_LINE: lpf2hbp.of:521
+    let content_opf = '<?xml version="1.0" encoding="UTF-8"?>\n<package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="pub-id">\n  <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">\n    <dc:identifier id="pub-id">' + await escape_xml(book_id) + "</dc:identifier>\n    <dc:title>" + await escape_xml(title) + "</dc:title>\n    <dc:language>" + await escape_xml(language) + "</dc:language>\n    <dc:format>audio</dc:format>\n    <dc:description>" + await escape_xml(effective_desc) + "</dc:description>\n";
+    //! OF_LINE: lpf2hbp.of:529
+    //! OF_LINE: lpf2hbp.of:530
+    if (creator != "") {
+      //! OF_LINE: lpf2hbp.of:531
+      content_opf = content_opf + "    <dc:creator>" + await escape_xml(creator) + "</dc:creator>\n";
+      //! OF_LINE: lpf2hbp.of:532
+    }
+    //! OF_LINE: lpf2hbp.of:533
+    //! OF_LINE: lpf2hbp.of:534
+    //! OF_LINE: lpf2hbp.of:535
+    //! OF_LINE: lpf2hbp.of:536
+    if (cover_dest_filename != "") {
+      //! OF_LINE: lpf2hbp.of:537
+      content_opf = content_opf + '    <meta name="cover" content="cover-image"/>\n';
+      //! OF_LINE: lpf2hbp.of:538
+    }
+    //! OF_LINE: lpf2hbp.of:539
+    //! OF_LINE: lpf2hbp.of:540
+    content_opf = content_opf + '    <meta property="dcterms:modified">' + iso_timestamp + "</meta>\n";
+    //! OF_LINE: lpf2hbp.of:541
+    content_opf = content_opf + "  </metadata>\n";
+    //! OF_LINE: lpf2hbp.of:542
+    content_opf = content_opf + "  <manifest>\n" + arrayjoin(manifest_xml_lines, "\n") + "\n  </manifest>\n";
+    //! OF_LINE: lpf2hbp.of:543
+    content_opf = content_opf + "  <spine>\n" + arrayjoin(spine_items, "\n") + "\n  </spine>\n";
+    //! OF_LINE: lpf2hbp.of:544
+    content_opf = content_opf + "</package>\n";
+    //! OF_LINE: lpf2hbp.of:545
+    //! OF_LINE: lpf2hbp.of:546
+    filewrite(hbp_dir + "/OPF/content.opf", content_opf);
+    //! OF_LINE: lpf2hbp.of:547
+    //! OF_LINE: lpf2hbp.of:548
+    //! OF_LINE: lpf2hbp.of:549
+    print("-> Packaging HBP archive...");
+    //! OF_LINE: lpf2hbp.of:550
+    if (file_exists(output_hbp)) {
+      //! OF_LINE: lpf2hbp.of:551
+      await remove_dir_all(output_hbp);
+      //! OF_LINE: lpf2hbp.of:552
+    }
+    //! OF_LINE: lpf2hbp.of:553
+    //! OF_LINE: lpf2hbp.of:554
+    let abs_output = await resolve_abs_path(output_hbp);
+    //! OF_LINE: lpf2hbp.of:555
+    let out_dir = await get_parent_dir(abs_output);
+    //! OF_LINE: lpf2hbp.of:556
+    await make_dir_p(out_dir);
+    //! OF_LINE: lpf2hbp.of:557
+    //! OF_LINE: lpf2hbp.of:558
+    await pack_hbp_archive(hbp_dir, abs_output);
+    //! OF_LINE: lpf2hbp.of:559
+    //! OF_LINE: lpf2hbp.of:560
+    //! OF_LINE: lpf2hbp.of:561
+    await remove_dir_all(temp_base);
+    //! OF_LINE: lpf2hbp.of:562
+    //! OF_LINE: lpf2hbp.of:563
+    if (file_exists(output_hbp) || file_exists(abs_output)) {
+      //! OF_LINE: lpf2hbp.of:564
+      print("==================================================");
+      //! OF_LINE: lpf2hbp.of:565
+      print("Conversion completed successfully!");
+      //! OF_LINE: lpf2hbp.of:566
+      print("Created HBP package: " + output_hbp);
+      //! OF_LINE: lpf2hbp.of:567
+      print("You can now open and edit the book in hbpmaker.");
+      //! OF_LINE: lpf2hbp.of:568
+      print("==================================================");
+      //! OF_LINE: lpf2hbp.of:569
+      return 0;
+      //! OF_LINE: lpf2hbp.of:570
+    } else {
+      //! OF_LINE: lpf2hbp.of:571
+      print("[ERROR] Failed to create HBP archive.");
+      //! OF_LINE: lpf2hbp.of:572
+      return 1;
+      //! OF_LINE: lpf2hbp.of:573
+    }
+    //! OF_LINE: lpf2hbp.of:574
+  } catch (err) {
+    throw err;
+  }
+}
+//! OF_LINE: lpf2hbp.of:575
+//! OF_LINE: lpf2hbp.of:576
+//! OF_LINE: lpf2hbp.of:578
 global.print_usage = print_usage;
 global.is_arr = is_arr;
 global.is_obj = is_obj;
@@ -2470,10 +2662,20 @@ global.contains = contains;
 global.clean_string = clean_string;
 global.escape_xml = escape_xml;
 global.is_rtl_lang = is_rtl_lang;
+global.get_utc_iso_timestamp = get_utc_iso_timestamp;
+global.resolve_abs_path = resolve_abs_path;
+global.get_parent_dir = get_parent_dir;
+global.get_temp_base_dir = get_temp_base_dir;
+global.make_dir_p = make_dir_p;
+global.remove_dir_all = remove_dir_all;
+global.copy_file_safe = copy_file_safe;
+global.is_windows_os = is_windows_os;
+global.extract_lpf_archive = extract_lpf_archive;
+global.pack_hbp_archive = pack_hbp_archive;
 global.run_conversion = run_conversion;
 (async () => {
   await run_conversion();
-  //! OF_LINE: lpf2hbp.of:487
+  //! OF_LINE: lpf2hbp.of:577
 })().catch((err) => {
   if (typeof formatRuntimeError === "function") {
     formatRuntimeError(err);
@@ -2497,4 +2699,3 @@ if (require.main === module) {
     process.exit(1);
   });
 }
-

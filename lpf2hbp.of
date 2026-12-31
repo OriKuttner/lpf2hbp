@@ -73,6 +73,97 @@ define task is_rtl_lang(lang) {
     return false
 }
 
+define task get_utc_iso_timestamp() {
+    @{
+        return new Date().toISOString().replace(/\.\d{3}Z$/, "Z");
+    @}
+}
+
+define task resolve_abs_path(p) {
+    @{
+        const path = require("path");
+        return path.resolve(String(p));
+    @}
+}
+
+define task get_parent_dir(p) {
+    @{
+        const path = require("path");
+        return path.dirname(String(p));
+    @}
+}
+
+define task get_temp_base_dir() {
+    @{
+        const os = require("os");
+        const path = require("path");
+        return path.join(os.tmpdir(), "lpf2hbp_" + Date.now());
+    @}
+}
+
+define task make_dir_p(dir_path) {
+    @{
+        const fs = require("fs");
+        fs.mkdirSync(String(dir_path), { recursive: true });
+        return true;
+    @}
+}
+
+define task remove_dir_all(dir_path) {
+    @{
+        const fs = require("fs");
+        const p = String(dir_path);
+        if (fs.existsSync(p)) {
+            fs.rmSync(p, { recursive: true, force: true });
+        }
+        return true;
+    @}
+}
+
+define task copy_file_safe(src, dest) {
+    @{
+        const fs = require("fs");
+        fs.copyFileSync(String(src), String(dest));
+        return true;
+    @}
+}
+
+define task is_windows_os() {
+    @{
+        return process.platform === "win32";
+    @}
+}
+
+define task extract_lpf_archive(archive_path, dest_dir) {
+    if (is_windows_os()) {
+        system("tar -xf \"" + archive_path + "\" -C \"" + dest_dir + "\"")
+    } else {
+        system("unzip -q -o \"" + archive_path + "\" -d \"" + dest_dir + "\"")
+    }
+}
+
+define task pack_hbp_archive(hbp_dir, abs_output) {
+    if (is_windows_os()) {
+        var has_zip = false
+        @{
+            const { execSync } = require("child_process");
+            try {
+                execSync("where zip", { stdio: "ignore" });
+                has_zip = true;
+            } catch (e) {
+                has_zip = false;
+            }
+        @}
+        if (has_zip) {
+            system("cd /d \"" + hbp_dir + "\" && zip -0 -X \"" + abs_output + "\" mimetype && zip -r -9 \"" + abs_output + "\" META-INF OPF")
+        } else {
+            system("tar -a -c -f \"" + abs_output + "\" -C \"" + hbp_dir + "\" mimetype META-INF OPF")
+        }
+    } else {
+        system("cd \"" + hbp_dir + "\" && zip -0 -X \"" + abs_output + "\" mimetype && zip -r -9 \"" + abs_output + "\" META-INF OPF")
+    }
+}
+
 define task run_conversion() {
     var cli_args = args
     if (cli_args == null || len(cli_args) == 0) {
@@ -131,17 +222,17 @@ define task run_conversion() {
     print("==================================================")
 
     # 1. Create temporary working directory
-    var curr_time = time()
-    var temp_base = "/tmp/lpf2hbp_" + curr_time
+    var temp_base = get_temp_base_dir()
     var extract_dir = temp_base + "/extracted"
     var hbp_dir = temp_base + "/hbp"
 
-    system("mkdir -p '" + extract_dir + "' '" + hbp_dir + "/META-INF' '" + hbp_dir + "/OPF'")
+    make_dir_p(extract_dir)
+    make_dir_p(hbp_dir + "/META-INF")
+    make_dir_p(hbp_dir + "/OPF")
 
     # 2. Extract LPF archive
     print("-> Extracting LPF archive...")
-    var unzip_cmd = "unzip -q '" + input_lpf + "' -d '" + extract_dir + "'"
-    system(unzip_cmd)
+    extract_lpf_archive(input_lpf, extract_dir)
 
     # 3. Locate publication.json or manifest.json
     var manifest_path = ""
@@ -155,21 +246,21 @@ define task run_conversion() {
 
     if (manifest_path == "") {
         print("[ERROR] No publication.json or manifest.json found in the LPF archive!")
-        system("rm -rf '" + temp_base + "'")
+        remove_dir_all(temp_base)
         return 1
     }
 
     var manifest_str = fileread(manifest_path)
     if (manifest_str == "") {
         print("[ERROR] Manifest file is empty!")
-        system("rm -rf '" + temp_base + "'")
+        remove_dir_all(temp_base)
         return 1
     }
 
     var manifest = jsonparse(manifest_str)
     if (manifest == null) {
         print("[ERROR] Failed to parse manifest JSON.")
-        system("rm -rf '" + temp_base + "'")
+        remove_dir_all(temp_base)
         return 1
     }
 
@@ -289,7 +380,7 @@ define task run_conversion() {
             cover_mime = "image/jpeg"
         }
         cover_dest_filename = "cover." + ext
-        system("cp '" + extract_dir + "/" + cover_file + "' '" + hbp_dir + "/OPF/" + cover_dest_filename + "'")
+        copy_file_safe(extract_dir + "/" + cover_file, hbp_dir + "/OPF/" + cover_dest_filename)
         print("-> Found and copied cover image: " + cover_dest_filename)
     }
 
@@ -303,7 +394,7 @@ define task run_conversion() {
 
     if (len(reading_order) == 0) {
         print("[ERROR] readingOrder list in manifest is empty!")
-        system("rm -rf '" + temp_base + "'")
+        remove_dir_all(temp_base)
         return 1
     }
 
@@ -447,7 +538,7 @@ define task run_conversion() {
         content_opf = content_opf + "    <meta name=\"cover\" content=\"cover-image\"/>\n"
     }
 
-    content_opf = content_opf + "    <meta property=\"dcterms:modified\">" + curr_time + "</meta>\n"
+    content_opf = content_opf + "    <meta property=\"dcterms:modified\">" + iso_timestamp + "</meta>\n"
     content_opf = content_opf + "  </metadata>\n"
     content_opf = content_opf + "  <manifest>\n" + arrayjoin(manifest_xml_lines, "\n") + "\n  </manifest>\n"
     content_opf = content_opf + "  <spine>\n" + arrayjoin(spine_items, "\n") + "\n  </spine>\n"
@@ -458,18 +549,17 @@ define task run_conversion() {
     # 12. Package HBP archive
     print("-> Packaging HBP archive...")
     if (file_exists(output_hbp)) {
-        system("rm -f '" + output_hbp + "'")
+        remove_dir_all(output_hbp)
     }
 
-    var abs_output = strtrim(system("realpath -m \"" + output_hbp + "\""))
-    var out_dir = strtrim(system("dirname \"" + abs_output + "\""))
-    system("mkdir -p \"" + out_dir + "\"")
+    var abs_output = resolve_abs_path(output_hbp)
+    var out_dir = get_parent_dir(abs_output)
+    make_dir_p(out_dir)
 
-    var pack_cmd = "cd '" + hbp_dir + "' && zip -0 -X '" + abs_output + "' mimetype && zip -r -9 '" + abs_output + "' META-INF OPF"
-    system(pack_cmd)
+    pack_hbp_archive(hbp_dir, abs_output)
 
     # Clean up temp
-    system("rm -rf '" + temp_base + "'")
+    remove_dir_all(temp_base)
 
     if (file_exists(output_hbp) || file_exists(abs_output)) {
         print("==================================================")
