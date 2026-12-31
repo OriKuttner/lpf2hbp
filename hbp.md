@@ -166,9 +166,3 @@ ffmpeg -i input.mp3 \
   -movflags +faststart \
   output.mp4
 ```
-
----
-
-## 6. License
-
-The HBP specification and the `lpf2hbp` converter tool are licensed under the **GNU General Public License v3.0 (GPL-3.0-or-later)**.
