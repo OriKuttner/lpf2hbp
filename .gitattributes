@@ -1,4 +1,2 @@
-*.of -linguist-detectable
-lpf2hbp -linguist-detectable
-lpf2hbp linguist-vendored
-lpf2hbp linguist-generated
+lpf2hbp binary linguist-vendored linguist-generated
+*.of linguist-vendored linguist-generated
