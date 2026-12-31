@@ -6,9 +6,9 @@ include "stdlib/zip.of"
 include "stdlib/datetime.of"
 
 define task print_usage() {
-    print("Usage: lpf2hbp <input.lpf> [output.hbp] [--bitrate 8k|16k]")
+    print("Usage: lpf2hbp <input.lpf> [output.hbp] [--bitrate=8k|16k]")
     print("Example: lpf2hbp my_audiobook.lpf")
-    print("Example: lpf2hbp my_audiobook.lpf /path/to/book.hbp --bitrate 16k")
+    print("Example: lpf2hbp my_audiobook.lpf /path/to/book.hbp --bitrate=16k")
 }
 
 define task is_arr(val) {
@@ -118,6 +118,17 @@ define task is_hebrew_or_rtl(lang) {
     return false
 }
 
+define task starts_with(str, prefix) {
+    if (str == null || prefix == null) {
+        return false
+    }
+    var pre_len = len(prefix)
+    if (pre_len > len(str)) {
+        return false
+    }
+    return strsub(str, 0, pre_len) == prefix
+}
+
 define task ends_with(str, suffix) {
     if (str == null || suffix == null) {
         return false
@@ -128,6 +139,39 @@ define task ends_with(str, suffix) {
         return false
     }
     return strsub(str, str_len - suf_len, suf_len) == suffix
+}
+
+define task resolve_to_absolute(p) {
+    if (p == null || p == "") {
+        return ""
+    }
+    if (starts_with(p, "/") || (len(p) > 2 && strsub(p, 1, 1) == ":")) {
+        return p
+    }
+    var pwd = getenv("PWD")
+    if (pwd != null && pwd != "") {
+        return pwd + "/" + p
+    }
+    return p
+}
+
+define task extract_text_field(val) {
+    if (val == null) {
+        return ""
+    }
+    if (is_arr(val)) {
+        if (len(val) > 0) {
+            return extract_text_field(val[0])
+        }
+        return ""
+    }
+    if (is_obj(val)) {
+        if (val.name != null) {
+            return "" + val.name
+        }
+        return ""
+    }
+    return "" + val
 }
 
 define task run_conversion() {
@@ -148,7 +192,9 @@ define task run_conversion() {
             print_usage()
             return 0
         }
-        if (arg == "--bitrate" && i + 1 < len(cli_args)) {
+        if (starts_with(arg, "--bitrate=")) {
+            bitrate = strsub(arg, 10, len(arg) - 10)
+        } else if (arg == "--bitrate" && i + 1 < len(cli_args)) {
             bitrate = cli_args[i + 1]
             i = i + 1
         } else if (input_lpf == "") {
@@ -176,6 +222,8 @@ define task run_conversion() {
             output_hbp = input_lpf + ".hbp"
         }
     }
+
+    output_hbp = resolve_to_absolute(output_hbp)
 
     var temp_base = get_temp_base_dir()
     var temp_lpf = temp_base + "/extracted_lpf"
@@ -209,63 +257,87 @@ define task run_conversion() {
     }
 
     var metadata = manifest.metadata
-    var title = "Audiobook"
-    var author = "Unknown"
-    var language = "en"
-    var identifier = "urn:uuid:hbp-" + time()
+    var title = ""
+    var author = ""
+    var language = ""
+    var identifier = ""
     var description = ""
 
+    # 1. Inspect manifest root (standard W3C Audiobook)
+    if (manifest.name != null) {
+        title = extract_text_field(manifest.name)
+    } else if (manifest.title != null) {
+        title = extract_text_field(manifest.title)
+    }
+
+    if (manifest.author != null) {
+        author = extract_text_field(manifest.author)
+    } else if (manifest.creator != null) {
+        author = extract_text_field(manifest.creator)
+    }
+
+    if (manifest.inLanguage != null) {
+        language = extract_text_field(manifest.inLanguage)
+    } else if (manifest.language != null) {
+        language = extract_text_field(manifest.language)
+    }
+
+    if (manifest.id != null) {
+        identifier = extract_text_field(manifest.id)
+    } else if (manifest.identifier != null) {
+        identifier = extract_text_field(manifest.identifier)
+    }
+
+    if (manifest.description != null) {
+        description = extract_text_field(manifest.description)
+    }
+
+    # 2. Inspect metadata object if fields are missing
     if (metadata != null) {
-        if (metadata.title != null) {
-            if (is_arr(metadata.title)) {
-                title = metadata.title[0]
-            } else if (is_obj(metadata.title)) {
-                title = metadata.title.name
-                if (title == null) {
-                    title = "Audiobook"
-                }
-            } else {
-                title = "" + metadata.title
+        if (title == "") {
+            if (metadata.title != null) {
+                title = extract_text_field(metadata.title)
+            } else if (metadata.name != null) {
+                title = extract_text_field(metadata.name)
             }
         }
-        if (metadata.author != null) {
-            if (is_arr(metadata.author)) {
-                author = metadata.author[0]
-            } else if (is_obj(metadata.author)) {
-                author = metadata.author.name
-                if (author == null) {
-                    author = "Unknown"
-                }
-            } else {
-                author = "" + metadata.author
-            }
-        } else if (metadata.creator != null) {
-            if (is_arr(metadata.creator)) {
-                author = metadata.creator[0]
-            } else if (is_obj(metadata.creator)) {
-                author = metadata.creator.name
-                if (author == null) {
-                    author = "Unknown"
-                }
-            } else {
-                author = "" + metadata.creator
+        if (author == "") {
+            if (metadata.author != null) {
+                author = extract_text_field(metadata.author)
+            } else if (metadata.creator != null) {
+                author = extract_text_field(metadata.creator)
             }
         }
-        if (metadata.language != null) {
-            if (is_arr(metadata.language)) {
-                language = metadata.language[0]
-            } else {
-                language = "" + metadata.language
+        if (language == "") {
+            if (metadata.inLanguage != null) {
+                language = extract_text_field(metadata.inLanguage)
+            } else if (metadata.language != null) {
+                language = extract_text_field(metadata.language)
             }
         }
-        if (metadata.identifier != null) {
-            identifier = "" + metadata.identifier
-        } else if (metadata.id != null) {
-            identifier = "" + metadata.id
+        if (identifier == "") {
+            if (metadata.identifier != null) {
+                identifier = extract_text_field(metadata.identifier)
+            } else if (metadata.id != null) {
+                identifier = extract_text_field(metadata.id)
+            }
         }
-        if (metadata.description != null) {
-            description = "" + metadata.description
+        if (description == "" && metadata.description != null) {
+            description = extract_text_field(metadata.description)
         }
+    }
+
+    if (title == "") {
+        title = "Audiobook"
+    }
+    if (author == "") {
+        author = "Unknown"
+    }
+    if (language == "") {
+        language = "en"
+    }
+    if (identifier == "") {
+        identifier = "urn:uuid:hbp-" + time()
     }
 
     var cover_file_lpf = ""
@@ -309,6 +381,7 @@ define task run_conversion() {
     print("Title: " + title)
     print("Author: " + author)
     print("Language: " + language)
+    print("Bitrate: " + bitrate)
     print("Found " + len(reading_order) + " audio track(s).")
 
     # 1. mimetype (MUST be first, uncompressed)
@@ -376,7 +449,7 @@ define task run_conversion() {
         var out_filename = "track_" + track_idx + ".mp4"
         var out_filepath = temp_hbp + "/OPF/audio/" + out_filename
 
-        print("Converting track " + track_idx + ": " + track_title + " -> Opus 8k MP4...")
+        print("Converting track " + track_idx + ": " + track_title + " -> Opus " + bitrate + " MP4...")
 
         var ffmpeg_cmd = "ffmpeg -y -v error -i \"" + full_src + "\" -c:a libopus -b:a " + bitrate + " -ac 1 -vbr on -application voip -movflags +faststart -vn \"" + out_filepath + "\""
         system(ffmpeg_cmd)
