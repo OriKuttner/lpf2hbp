@@ -22,20 +22,42 @@ Audio tracks (typically MP3) are compressed into highly optimized **Opus audio p
 
 ## Prerequisites
 
-- **OmniFlux:** Required if compiling from source (`.of`). Repository: [https://github.com/OriKuttner/omniflux](https://github.com/OriKuttner/omniflux)
+- **Node.js:** Required to run the bundled executable.
+  - **Linux:** Usually pre-installed or install via system package manager (`sudo apt install nodejs`).
+  - **macOS:** Download the package installer from [nodejs.org](https://nodejs.org/) or install via Homebrew:
+    ```bash
+    brew install node
+    ```
+  - **Windows:** Download the installer (`.msi`) from [nodejs.org](https://nodejs.org/) or install via Winget terminal command:
+    ```cmd
+    winget install OpenJS.NodeJS.LTS
+    ```
+- **OmniFlux:** (Optional) Required only if compiling from source (`.of`). Repository: [https://github.com/OriKuttner/omniflux](https://github.com/OriKuttner/omniflux)
 - **ffmpeg:** With `libopus` support (`ffmpeg -encoders | grep libopus`).
 - **unzip** & **zip**: Standard command-line archive utilities.
 
 ## Installation / Build
 
-Compile the OmniFlux source:
+### Running the pre-compiled executable:
+
+- **Linux / macOS:** Make `lpf2hbp` executable and run:
+  ```bash
+  chmod +x lpf2hbp
+  ./lpf2hbp input.lpf
+  ```
+- **Windows:** Use the bundled command script `lpf2hbp.cmd` in Command Prompt (CMD) or PowerShell:
+  ```cmd
+  lpf2hbp --bitrate=16k input.lpf
+  ```
+
+### Compiling from source (OmniFlux):
 
 ```bash
 cd ~/work/lpf2hbp
 omniflux lpf2hbp.of --compile-only
 ```
 
-This generates the executable `lpf2hbp` in the project root.
+This generates/updates the executable `lpf2hbp` in the project root.
 
 ## Usage
 
